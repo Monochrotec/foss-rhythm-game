@@ -4,18 +4,20 @@ use bevy::{
     settings::{ReflectSettingsGroup, SettingsGroup, SettingsPlugin},
 };
 
+use crate::APP_NAME;
+
 pub struct MySettingsPlugin;
 
 impl Plugin for MySettingsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(SettingsPlugin::new("org.Monochrotec.foss-rhythm-game"));
+        app.add_plugins(SettingsPlugin::new(APP_NAME));
     }
 }
 
 #[derive(Debug, Reflect, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeybindAction {
     Pause,
-    PressNote(u32),
+    PressNote(u8),
 }
 
 #[derive(Resource, SettingsGroup, Reflect, Deref, DerefMut)]

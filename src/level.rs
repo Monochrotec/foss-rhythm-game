@@ -1,9 +1,13 @@
-mod file;
+mod loader;
+
+use std::time::Duration;
 
 use bevy::{prelude::*, time::Stopwatch};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     WINDOW_HEIGHT,
+    level::loader::LevelLoaderPlugin,
     settings::{KeybindAction, Keybinds},
 };
 
@@ -21,10 +25,11 @@ pub struct MyLevelPlugin;
 
 impl Plugin for MyLevelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<WrongPress>()
+        app.add_plugins(LevelLoaderPlugin)
+            .add_message::<WrongPress>()
             .init_resource::<InLevelTime>()
             .init_resource::<InLevelTime>()
-            .add_systems(Startup, (setup_camera, setup_hit_place, setup_notes))
+            .add_systems(Startup, (setup_camera, setup_hit_place))
             .add_systems(
                 FixedUpdate,
                 (
@@ -45,17 +50,17 @@ struct InLevelTime(Stopwatch);
 
 #[derive(Component)]
 struct NoteColumn {
-    id: u32,
+    id: u8,
     speed: f32,
 }
 
 #[derive(Component)]
-struct NoteTimestamp(f32);
+struct NoteTimestamp(Duration);
 
-#[derive(Component)]
+#[derive(Component, Deserialize, Serialize, Clone, Copy)]
 enum NoteType {
     Tapping,
-    Holding(f32),
+    Holding(Duration),
 }
 
 #[derive(Component, PartialEq, Eq)]
@@ -95,58 +100,6 @@ fn setup_hit_place(
     ));
 }
 
-fn setup_notes(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-) {
-    // defines the shape of the note.
-    //
-    // which is a wide hexagon.
-    let note_shape = meshes.add(
-        ConvexPolygon::new([
-            vec2(-40., 0.),
-            vec2(-30., 15.),
-            vec2(30., 15.),
-            vec2(40., 0.),
-            vec2(30., -15.),
-            vec2(-30., -15.),
-        ])
-        .expect("The note shape is defined wrong"),
-    );
-
-    let note_material = materials.add(Color::WHITE);
-
-    commands
-        .spawn((
-            Transform::default(),
-            NoteColumn {
-                id: 0,
-                speed: DEFAULT_NOTE_MOVEMENT_SPEED,
-            },
-            Visibility::Visible,
-        ))
-        .with_children(|child_cmd| {
-            [
-                (1., NoteType::Tapping),
-                (2., NoteType::Tapping),
-                (3., NoteType::Holding(3.)),
-                (7., NoteType::Tapping),
-            ]
-            .into_iter()
-            .for_each(|(timestamp, note_type)| {
-                child_cmd.spawn((
-                    Transform::default(),
-                    Mesh2d(note_shape.clone()),
-                    MeshMaterial2d(note_material.clone()),
-                    NoteTimestamp(timestamp),
-                    NoteState::None,
-                    note_type,
-                ));
-            });
-        });
-}
-
 fn update_note_translation(
     time: Res<Time>,
     mut in_level_time: ResMut<InLevelTime>,
@@ -159,8 +112,10 @@ fn update_note_translation(
     for (children, column) in column_query {
         for child in children {
             if let Ok((mut note_transform, note_timestamp)) = note_query.get_mut(*child) {
-                note_transform.translation.y =
-                    (note_timestamp.0 - in_level_time.0.elapsed_secs()) * column.speed + HIT_PLACE;
+                note_transform.translation.y = (note_timestamp.0.as_secs_f32()
+                    - in_level_time.0.elapsed_secs())
+                    * column.speed
+                    + HIT_PLACE;
             }
         }
     }
