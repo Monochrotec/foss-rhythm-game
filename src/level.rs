@@ -1,3 +1,4 @@
+mod editor;
 mod loader;
 
 use std::time::Duration;
@@ -7,8 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WINDOW_HEIGHT,
-    level::loader::LevelLoaderPlugin,
+    level::{editor::LevelEditorPlugin, loader::LevelLoaderPlugin},
     settings::{KeybindAction, Keybinds},
+    states::AppState,
 };
 
 /// Really hard to explain for me what i did but the hit place is
@@ -25,11 +27,11 @@ pub struct MyLevelPlugin;
 
 impl Plugin for MyLevelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(LevelLoaderPlugin)
+        app.add_plugins((LevelLoaderPlugin, LevelEditorPlugin))
             .add_message::<WrongPress>()
             .init_resource::<InLevelTime>()
             .init_resource::<InLevelTime>()
-            .add_systems(Startup, (setup_camera, setup_hit_place))
+            .add_systems(OnEnter(AppState::InGame), setup_hit_place)
             .add_systems(
                 FixedUpdate,
                 (
@@ -37,6 +39,7 @@ impl Plugin for MyLevelPlugin {
                     check_for_note_presses,
                     despawn_pressed_notes,
                 )
+                    .run_if(in_state(AppState::InGame))
                     .chain(),
             );
     }
@@ -68,10 +71,6 @@ enum NoteState {
     None,
     Pressed,
     Missed,
-}
-
-fn setup_camera(mut commands: Commands) {
-    commands.spawn(Camera2d);
 }
 
 fn setup_hit_place(

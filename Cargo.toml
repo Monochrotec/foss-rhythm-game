@@ -18,7 +18,7 @@ lto = "thin"
 strip = true
 
 [dependencies]
-bevy = { version = "0.20", default-features = false, features = ["2d", "audio", "bevy_settings", "debug", "dynamic_linking", "ui"] }
+bevy = { version = "0.20", default-features = false, features = ["2d", "audio", "bevy_feathers", "bevy_settings", "debug", "dynamic_linking", "ui"] }
 serde = { version = "1.0", features = ["derive"] }
 etcetera = "0.11"
 postcard = "1.2"
