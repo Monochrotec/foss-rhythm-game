@@ -19,6 +19,7 @@ strip = true
 
 [dependencies]
 bevy = { version = "0.20", default-features = false, features = ["2d", "audio", "bevy_feathers", "bevy_settings", "debug", "dynamic_linking", "ui"] }
-serde = { version = "1.0", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
 etcetera = "0.11"
-postcard = "1.2"
+serde_json = "1"
+thiserror = "2"

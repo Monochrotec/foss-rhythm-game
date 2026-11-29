@@ -6,7 +6,9 @@ pub struct MyStatePlugin;
 
 impl Plugin for MyStatePlugin {
     fn build(&self, app: &mut App) {
-        app.init_state::<AppState>().add_sub_state::<EditingLevel>();
+        app.init_state::<AppState>()
+            .add_sub_state::<EditingLevelState>()
+            .add_sub_state::<PlayingLevelState>();
     }
 }
 
@@ -20,4 +22,8 @@ pub enum AppState {
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default, SubStates)]
 #[source(AppState = AppState::Editor)]
-pub struct EditingLevel(pub PathBuf);
+pub struct EditingLevelState(pub PathBuf);
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default, SubStates)]
+#[source(AppState = AppState::InGame)]
+pub struct PlayingLevelState(pub PathBuf);

@@ -1,10 +1,9 @@
 use bevy::{
     feathers::{
-        FeathersPlugins,
+        FeathersPlugins, containers,
         controls::*,
         dark_theme::create_dark_theme,
         display::caption,
-        rounded_corners::RoundedCorners,
         theme::{ThemeBackgroundColor, UiTheme},
         tokens,
     },
@@ -26,28 +25,24 @@ impl Plugin for LevelEditorPlugin {
 fn editor_ui() -> impl Scene {
     bsn! {
         Node {
-            align_items: AlignItems::Start,
-            justify_content: JustifyContent::End,
-            padding: px(8),
-            row_gap: px(8),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Start,
+            padding: px(4),
+            column_gap: px(4),
             width: percent(100),
-            height: percent(100),
+            height: px(32)
         }
+        ThemeBackgroundColor(tokens::WINDOW_BG)
         Children [
-            @FeathersMenu
-            Node {
-                padding: px(8),
-                width: percent(25),
-                height: percent(100)
+            @containers::flex_spacer()
+            --
+            @FeathersSelect {
+                @options: list_rows_from_strings(["Level settings", "Node editor", "Pippis"], Some(0)),
             }
-            ThemeBackgroundColor(tokens::WINDOW_BG)
-            Children [
-                @FeathersMenuItem
-                @button("do nothing button")
-                Node {
-                    width: percent(100)
-                }
-            ]
+            Node {
+                height: percent(100),
+                width: percent(20),
+            }
         ]
     }
 }

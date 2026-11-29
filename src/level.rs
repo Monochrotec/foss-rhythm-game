@@ -1,5 +1,5 @@
+mod data;
 mod editor;
-mod loader;
 
 use std::time::Duration;
 
@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WINDOW_HEIGHT,
-    level::{editor::LevelEditorPlugin, loader::LevelLoaderPlugin},
+    level::{data::LevelData, editor::LevelEditorPlugin},
     settings::{KeybindAction, Keybinds},
-    states::AppState,
+    states::{AppState, PlayingLevelState},
 };
 
 /// Really hard to explain for me what i did but the hit place is
@@ -27,11 +27,11 @@ pub struct MyLevelPlugin;
 
 impl Plugin for MyLevelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((LevelLoaderPlugin, LevelEditorPlugin))
+        app.add_plugins(LevelEditorPlugin)
             .add_message::<WrongPress>()
             .init_resource::<InLevelTime>()
             .init_resource::<InLevelTime>()
-            .add_systems(OnEnter(AppState::InGame), setup_hit_place)
+            .add_systems(OnEnter(AppState::InGame), setup_level)
             .add_systems(
                 FixedUpdate,
                 (
@@ -73,11 +73,25 @@ enum NoteState {
     Missed,
 }
 
-fn setup_hit_place(
+fn setup_level(
     mut commands: Commands,
+
+    playing_level_state: Res<State<PlayingLevelState>>,
+
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
+    let level_data = match LevelData::load(&playing_level_state.0) {
+        Ok(level_data) => level_data,
+        Err(error) => {
+            error!(
+                "Failed to load level data file '{}', {error}",
+                playing_level_state.0.display(),
+            );
+            return;
+        }
+    };
+
     let hit_place_shape = meshes.add(
         ConvexPolygon::new([
             vec2(-350., 0.),
@@ -97,6 +111,61 @@ fn setup_hit_place(
         Mesh2d(hit_place_shape),
         MeshMaterial2d(hit_place_material),
     ));
+
+    // defines the shape of the note.
+    //
+    // which is a wide hexagon.
+    let note_shape = meshes.add(
+        ConvexPolygon::new([
+            vec2(-40., 0.),
+            vec2(-30., 15.),
+            vec2(30., 15.),
+            vec2(40., 0.),
+            vec2(30., -15.),
+            vec2(-30., -15.),
+        ])
+        .expect("The note shape is defined wrong"),
+    );
+
+    let note_material = materials.add(Color::WHITE);
+
+    for (column_id, column) in level_data.columns.iter().enumerate() {
+        commands
+            .spawn((
+                Transform::default(),
+                NoteColumn {
+                    id: column_id as u8,
+                    speed: column.speed,
+                },
+                Visibility::Visible,
+            ))
+            .with_children(|child_cmd| {
+                column.tapping_notes.iter().for_each(|timestamp| {
+                    child_cmd.spawn((
+                        Transform::default(),
+                        Mesh2d(note_shape.clone()),
+                        MeshMaterial2d(note_material.clone()),
+                        NoteState::None,
+                        NoteTimestamp(*timestamp),
+                        NoteType::Tapping,
+                    ));
+                });
+
+                column
+                    .holding_notes
+                    .iter()
+                    .for_each(|(timestamp, holding_duration)| {
+                        child_cmd.spawn((
+                            Transform::default(),
+                            Mesh2d(note_shape.clone()),
+                            MeshMaterial2d(note_material.clone()),
+                            NoteState::None,
+                            NoteTimestamp(*timestamp),
+                            NoteType::Holding(*holding_duration),
+                        ));
+                    });
+            });
+    }
 }
 
 fn update_note_translation(
