@@ -1,6 +1,7 @@
 use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
+    tasks::IoTaskPool,
 };
 
 use std::{fs, path::Path, time::Duration};
@@ -9,8 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::level::DEFAULT_NOTE_MOVEMENT_SPEED;
 
-pub struct LevelLoaderPlugin;
-
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
 pub enum LevelLoaderError {
@@ -18,13 +17,13 @@ pub enum LevelLoaderError {
     JsonError(#[from] serde_json::Error),
 }
 
-#[derive(Resource, Deserialize, Serialize)]
+#[derive(Resource, Deserialize, Serialize, Clone)]
 pub struct LevelData {
     pub name: String,
     pub columns: [ColumnData; 6],
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Clone)]
 pub struct ColumnData {
     pub speed: f32,
     pub tapping_notes: HashSet<Duration>,
@@ -56,17 +55,26 @@ impl LevelData {
     }
 
     pub fn save(&self, path: &Path) {
-        match self.save_inner(path) {
-            Ok(_) => info!("Saved level '{}'.", self.name),
-            Err(error) => error!(
-                "Failed to save level '{}' to '{}'. {error}",
-                self.name,
-                path.display(),
-            ),
-        }
+        let self_cloned = self.clone();
+        let path_buf = path.to_path_buf();
+
+        // run this as a seperate task to not block
+        // any other code
+        IoTaskPool::get()
+            .spawn(async move {
+                match self_cloned.save_inner(&path_buf).await {
+                    Ok(_) => info!("Saved level '{}'.", self_cloned.name),
+                    Err(error) => error!(
+                        "Failed to save level '{}' to '{}'. {error}",
+                        self_cloned.name,
+                        path_buf.display(),
+                    ),
+                }
+            })
+            .detach();
     }
 
-    fn save_inner(&self, path: &Path) -> Result<(), LevelLoaderError> {
+    async fn save_inner(&self, path: &Path) -> Result<(), LevelLoaderError> {
         let serialized_level_data = serde_json::to_string_pretty(self)?;
         fs::write(path, serialized_level_data)?;
         Ok(())
