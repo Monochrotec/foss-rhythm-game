@@ -18,7 +18,10 @@ use bevy::{
 const PADDING: Val = Val::Px(4.);
 const SPACING: Val = Val::Px(4.);
 
-use crate::states::AppState;
+use crate::{
+    level::data::LevelData,
+    states::{AppState, EditingLevelState},
+};
 
 pub struct LevelEditorPlugin;
 
@@ -27,7 +30,10 @@ impl Plugin for LevelEditorPlugin {
         app.add_plugins(FeathersPlugins)
             .add_sub_state::<EditorMode>()
             .insert_resource(UiTheme(create_dark_theme()))
-            .add_systems(OnEnter(AppState::Editor), spawn_editor_ui)
+            .add_systems(
+                OnEnter(AppState::Editor),
+                (setup_level_data, spawn_editor_ui).chain(),
+            )
             .add_systems(OnEnter(EditorMode::LevelSettings), spawn_level_settings);
     }
 }
@@ -147,32 +153,105 @@ fn level_settings() -> impl Scene {
             width: percent(100),
         }
         Children [
+            @all_column_speed_settings()
             Node {
+                width: percent(25),
+                height: percent(100),
+            }
+        ]
+    }
+}
+
+fn all_column_speed_settings() -> impl Scene {
+    bsn! {
+        Node {
+            align_items: AlignItems::Start,
+            justify_content: JustifyContent::Start,
+            flex_direction: FlexDirection::Column,
+        }
+        Children [
+            Node {
+                align_items: AlignItems::Start,
+                justify_content: JustifyContent::Center,
+                flex_direction: FlexDirection::Column,
+                padding: PADDING,
+                width: percent(100),
+                height: px(32),
+            }
+            ThemeBackgroundColor(tokens::DIALOG_BG)
+            Children [
+                @caption("Column speeds")
+            ]
+            --
+            Node {
+                flex_grow: 1.,
                 align_items: AlignItems::Start,
                 justify_content: JustifyContent::Start,
                 flex_direction: FlexDirection::Column,
                 padding: PADDING,
-                column_gap: SPACING,
-                width: percent(25),
-                height: percent(100),
+                row_gap: SPACING,
+                width: percent(100),
             }
             ThemeBackgroundColor(tokens::WINDOW_BG)
             Children [
-                @column_speed_settings(0)
+                @column_speed_settings(&0)
                 --
-                @column_speed_settings(1)
+                @column_speed_settings(&1)
                 --
-                @column_speed_settings(2)
+                @column_speed_settings(&2)
                 --
-                @column_speed_settings(3)
+                @column_speed_settings(&3)
                 --
-                @column_speed_settings(4)
+                @column_speed_settings(&4)
                 --
-                @column_speed_settings(5)
+                @column_speed_settings(&5)
                 --
             ]
         ]
     }
+}
+
+fn column_speed_settings(column_id: &'static usize) -> impl Scene {
+    let on_value_change = |event: On<ValueChange<f32>>, mut level_data: ResMut<LevelData>| {
+        if let Some(column_data) = level_data.columns.get_mut(*column_id) {
+            column_data.speed = event.value;
+        }
+    };
+
+    let column_id_string = column_id.to_string();
+
+    bsn! {
+        Node {
+            align_items: AlignItems::Start,
+            justify_content: JustifyContent::Center,
+            column_gap: SPACING,
+            width: percent(100),
+        }
+        Children [
+            @caption(column_id_string)
+            --
+            @FeathersNumberInput
+            NumberInputPrecision(2)
+            HardLimit::f32(0. ..=750.)
+            Node {
+                flex_grow: 1.,
+            }
+            on(on_value_change)
+        ]
+    }
+}
+
+fn setup_level_data(editing_level_state: Res<State<EditingLevelState>>, mut commands: Commands) {
+    commands.insert_resource(match &**editing_level_state {
+        EditingLevelState::New => LevelData::new("eee".into()),
+        EditingLevelState::AlreadyExisting(path_buf) => {
+            if let Ok(level_data) = LevelData::load(path_buf) {
+                level_data
+            } else {
+                return;
+            }
+        }
+    });
 }
 
 fn spawn_level_settings(mut commands: Commands, root_node_query: Query<Entity, With<RootNode>>) {
@@ -182,30 +261,6 @@ fn spawn_level_settings(mut commands: Commands, root_node_query: Query<Entity, W
         commands
             .entity(root_node_entity)
             .add_child(level_settings_entity);
-    }
-}
-
-fn column_speed_settings(column_id: u8) -> impl Scene {
-    let text = format!("Column {column_id} speed");
-
-    bsn! {
-        Node {
-            align_items: AlignItems::Start,
-            justify_content: JustifyContent::Start,
-            column_gap: SPACING,
-            width: percent(100),
-            height: px(32),
-        }
-        InheritableFont {
-            font: fonts::REGULAR,
-        }
-        Children [
-            @caption(text)
-            --
-            @flex_spacer()
-            --
-            @FeathersNumberInput
-        ]
     }
 }
 

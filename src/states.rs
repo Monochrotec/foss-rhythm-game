@@ -22,7 +22,11 @@ pub enum AppState {
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default, SubStates)]
 #[source(AppState = AppState::Editor)]
-pub struct EditingLevelState(pub PathBuf);
+pub enum EditingLevelState {
+    #[default]
+    New,
+    AlreadyExisting(PathBuf),
+}
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default, SubStates)]
 #[source(AppState = AppState::InGame)]
