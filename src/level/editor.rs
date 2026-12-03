@@ -1,11 +1,16 @@
 use bevy::{
     feathers::{
         FeathersPlugins,
+        constants::{
+            fonts,
+            size::{HEADER_FONT, MEDIUM_FONT},
+        },
         containers::*,
         controls::*,
         dark_theme::create_dark_theme,
         display::*,
-        theme::{ThemeBackgroundColor, UiTheme},
+        font_styles::InheritableFont,
+        theme::{ThemeBackgroundColor, ThemeBorderColor, UiTheme},
         tokens,
     },
     prelude::*,
@@ -15,6 +20,8 @@ use bevy::{
 
 const PADDING: Val = Val::Px(4.);
 const SPACING: Val = Val::Px(4.);
+const BORDER: Val = Val::Px(1.);
+const BORDER_RADIUS: Val = Val::Px(5.);
 
 use crate::{
     level::data::LevelData,
@@ -33,7 +40,10 @@ impl Plugin for LevelEditorPlugin {
                 (setup_level_data, spawn_editor_ui).chain(),
             )
             .add_systems(OnEnter(EditorMode::LevelSettings), spawn_level_settings)
-            .add_systems(Update, sync_column_speed_modifier);
+            .add_systems(
+                Update,
+                sync_column_speed_modifier.run_if(in_state(EditorMode::LevelSettings)),
+            );
     }
 }
 
@@ -83,6 +93,27 @@ fn editor_ui() -> impl Scene {
 }
 
 fn top_bar() -> impl Scene {
+    bsn! {
+        Node {
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Start,
+            border: UiRect::bottom(BORDER),
+            padding: PADDING,
+            column_gap: SPACING,
+            width: percent(100),
+            height: px(32),
+        }
+        ThemeBorderColor(tokens::MENU_BORDER)
+        ThemeBackgroundColor(tokens::MENU_BG)
+        Children [
+            @flex_spacer()
+            --
+            @editor_mode_selector()
+        ]
+    }
+}
+
+fn editor_mode_selector() -> impl Scene {
     fn update_editor_state_from_selection(
         event: On<ValueChange<Entity>>,
         mut next_editor_state: ResMut<NextState<EditorMode>>,
@@ -116,27 +147,14 @@ fn top_bar() -> impl Scene {
     ) as Box<dyn SceneList>;
 
     bsn! {
-        Node {
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Start,
-            padding: PADDING,
-            column_gap: SPACING,
-            width: percent(100),
-            height: px(32),
+        @FeathersSelect {
+            @options: editor_mode_selector_options,
         }
-        ThemeBackgroundColor(tokens::WINDOW_BG)
-        Children [
-            @flex_spacer()
-            --
-            @FeathersSelect {
-                @options: editor_mode_selector_options,
-            }
-            Node {
-                height: percent(100),
-                width: percent(20),
-            }
-            on(update_editor_state_from_selection)
-        ]
+        Node {
+            height: percent(100),
+            width: percent(20),
+        }
+        on(update_editor_state_from_selection)
     }
 }
 
@@ -163,49 +181,20 @@ fn level_settings() -> impl Scene {
 
 fn all_column_speed_settings() -> impl Scene {
     bsn! {
-        Node {
-            align_items: AlignItems::Start,
-            justify_content: JustifyContent::Start,
-            flex_direction: FlexDirection::Column,
-        }
+        @themed_widget("Column speeds")
         Children [
-            Node {
-                align_items: AlignItems::Start,
-                justify_content: JustifyContent::Center,
-                flex_direction: FlexDirection::Column,
-                padding: PADDING,
-                width: percent(100),
-                height: px(32),
-            }
-            ThemeBackgroundColor(tokens::DIALOG_BG)
-            Children [
-                @caption("Column speeds")
-            ]
+            @column_speed_settings(0)
             --
-            Node {
-                flex_grow: 1.,
-                align_items: AlignItems::Start,
-                justify_content: JustifyContent::Start,
-                flex_direction: FlexDirection::Column,
-                padding: PADDING,
-                row_gap: SPACING,
-                width: percent(100),
-            }
-            ThemeBackgroundColor(tokens::WINDOW_BG)
-            Children [
-                @column_speed_settings(0)
-                --
-                @column_speed_settings(1)
-                --
-                @column_speed_settings(2)
-                --
-                @column_speed_settings(3)
-                --
-                @column_speed_settings(4)
-                --
-                @column_speed_settings(5)
-                --
-            ]
+            @column_speed_settings(1)
+            --
+            @column_speed_settings(2)
+            --
+            @column_speed_settings(3)
+            --
+            @column_speed_settings(4)
+            --
+            @column_speed_settings(5)
+            --
         ]
     }
 }
@@ -224,11 +213,16 @@ fn column_speed_settings(column_id: usize) -> impl Scene {
     let column_id_string = column_id.to_string();
 
     bsn! {
+        @themed_widget_inner()
         Node {
-            align_items: AlignItems::Start,
+            align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             column_gap: SPACING,
             width: percent(100),
+        }
+        InheritableFont {
+            font: fonts::REGULAR
+            font_size: MEDIUM_FONT,
         }
         Children [
             @caption(column_id_string)
@@ -242,6 +236,46 @@ fn column_speed_settings(column_id: usize) -> impl Scene {
             }
             on(on_value_change)
         ]
+    }
+}
+
+fn themed_widget(title: &'static str) -> impl Scene {
+    bsn! {
+        Node {
+            align_items: AlignItems::Start,
+            justify_content: JustifyContent::Start,
+            flex_direction: FlexDirection::Column,
+            border: BORDER,
+            border_radius: BORDER_RADIUS,
+        }
+        ThemeBorderColor(tokens::MENU_BORDER)
+        ThemeBackgroundColor(tokens::MENU_BG)
+        Children [
+            Node {
+                align_items: AlignItems::Start,
+                justify_content: JustifyContent::Center,
+                flex_direction: FlexDirection::Column,
+                padding: PADDING,
+                height: px(24),
+                width: percent(100),
+            }
+            ThemeBackgroundColor(tokens::MENU_BORDER)
+            InheritableFont {
+                font: fonts::REGULAR
+                font_size: HEADER_FONT,
+            }
+            Children [
+                @caption(title)
+            ]
+        ]
+    }
+}
+
+fn themed_widget_inner() -> impl Scene {
+    bsn! {
+        Node {
+            padding: PADDING,
+        }
     }
 }
 

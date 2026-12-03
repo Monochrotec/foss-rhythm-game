@@ -2,7 +2,7 @@ mod level;
 mod settings;
 mod states;
 
-use bevy::prelude::*;
+use bevy::{feathers::palette, prelude::*};
 
 use crate::{
     level::MyLevelPlugin,
@@ -21,7 +21,7 @@ fn main() {
             MyLevelPlugin,
             MySettingsPlugin,
         ))
-        .insert_resource(ClearColor(Color::BLACK))
+        .insert_resource(ClearColor(palette::GRAY_0))
         .add_systems(Startup, (setup_camera, straight_to_editor))
         .run();
 }
