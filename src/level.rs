@@ -21,7 +21,7 @@ use crate::{
 /// focusing on the center point
 const HIT_PLACE: f32 = WINDOW_HEIGHT / 3. - WINDOW_HEIGHT / 2.;
 
-const DEFAULT_NOTE_MOVEMENT_SPEED: f32 = 150.;
+const DEFAULT_COLUMN_SPEED: f32 = 150.;
 
 pub struct MyLevelPlugin;
 

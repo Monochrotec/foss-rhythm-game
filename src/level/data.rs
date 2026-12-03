@@ -8,7 +8,7 @@ use std::{fs, path::Path, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
-use crate::level::DEFAULT_NOTE_MOVEMENT_SPEED;
+use crate::level::DEFAULT_COLUMN_SPEED;
 
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
@@ -33,7 +33,7 @@ pub struct ColumnData {
 impl Default for ColumnData {
     fn default() -> Self {
         Self {
-            speed: DEFAULT_NOTE_MOVEMENT_SPEED,
+            speed: DEFAULT_COLUMN_SPEED,
             tapping_notes: Default::default(),
             holding_notes: Default::default(),
         }

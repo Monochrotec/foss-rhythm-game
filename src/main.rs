@@ -21,6 +21,7 @@ fn main() {
             MyLevelPlugin,
             MySettingsPlugin,
         ))
+        .insert_resource(ClearColor(Color::BLACK))
         .add_systems(Startup, (setup_camera, straight_to_editor))
         .run();
 }

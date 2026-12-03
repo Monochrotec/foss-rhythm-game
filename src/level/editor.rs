@@ -1,12 +1,10 @@
 use bevy::{
     feathers::{
         FeathersPlugins,
-        constants::fonts,
         containers::*,
         controls::*,
         dark_theme::create_dark_theme,
         display::*,
-        font_styles::InheritableFont,
         theme::{ThemeBackgroundColor, UiTheme},
         tokens,
     },
@@ -34,7 +32,8 @@ impl Plugin for LevelEditorPlugin {
                 OnEnter(AppState::Editor),
                 (setup_level_data, spawn_editor_ui).chain(),
             )
-            .add_systems(OnEnter(EditorMode::LevelSettings), spawn_level_settings);
+            .add_systems(OnEnter(EditorMode::LevelSettings), spawn_level_settings)
+            .add_systems(Update, sync_column_speed_modifier);
     }
 }
 
@@ -194,29 +193,33 @@ fn all_column_speed_settings() -> impl Scene {
             }
             ThemeBackgroundColor(tokens::WINDOW_BG)
             Children [
-                @column_speed_settings(&0)
+                @column_speed_settings(0)
                 --
-                @column_speed_settings(&1)
+                @column_speed_settings(1)
                 --
-                @column_speed_settings(&2)
+                @column_speed_settings(2)
                 --
-                @column_speed_settings(&3)
+                @column_speed_settings(3)
                 --
-                @column_speed_settings(&4)
+                @column_speed_settings(4)
                 --
-                @column_speed_settings(&5)
+                @column_speed_settings(5)
                 --
             ]
         ]
     }
 }
 
-fn column_speed_settings(column_id: &'static usize) -> impl Scene {
-    let on_value_change = |event: On<ValueChange<f32>>, mut level_data: ResMut<LevelData>| {
-        if let Some(column_data) = level_data.columns.get_mut(*column_id) {
-            column_data.speed = event.value;
+fn column_speed_settings(column_id: usize) -> impl Scene {
+    fn on_value_change(
+        event: On<ValueChange<f32>>,
+        mut level_data: ResMut<LevelData>,
+        column_speed_modifier_query: Query<&ColumnSpeedModifier>,
+    ) {
+        if let Ok(ColumnSpeedModifier(column_id)) = column_speed_modifier_query.get(event.source) {
+            level_data.columns[*column_id].speed = event.value;
         }
-    };
+    }
 
     let column_id_string = column_id.to_string();
 
@@ -231,7 +234,8 @@ fn column_speed_settings(column_id: &'static usize) -> impl Scene {
             @caption(column_id_string)
             --
             @FeathersNumberInput
-            NumberInputPrecision(2)
+            ColumnSpeedModifier(column_id)
+            NumberInputPrecision(1)
             HardLimit::f32(0. ..=750.)
             Node {
                 flex_grow: 1.,
@@ -240,6 +244,9 @@ fn column_speed_settings(column_id: &'static usize) -> impl Scene {
         ]
     }
 }
+
+#[derive(Component, Clone, Default)]
+struct ColumnSpeedModifier(usize);
 
 fn setup_level_data(editing_level_state: Res<State<EditingLevelState>>, mut commands: Commands) {
     commands.insert_resource(match &**editing_level_state {
@@ -261,6 +268,22 @@ fn spawn_level_settings(mut commands: Commands, root_node_query: Query<Entity, W
         commands
             .entity(root_node_entity)
             .add_child(level_settings_entity);
+    }
+}
+
+fn sync_column_speed_modifier(
+    mut commands: Commands,
+    level_data: Res<LevelData>,
+    column_speed_modifier_query: Query<(Entity, &ColumnSpeedModifier)>,
+) {
+    for (column_id, column_data) in level_data.columns.iter().enumerate() {
+        for (entity, column_speed_modifier) in column_speed_modifier_query {
+            if column_id == column_speed_modifier.0 {
+                commands
+                    .entity(entity)
+                    .insert_if_neq(NumberInputValue::F32(column_data.speed));
+            }
+        }
     }
 }
 
