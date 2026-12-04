@@ -1,21 +1,19 @@
 use bevy::{
     feathers::{
-        FeathersPlugins,
         constants::{
             fonts,
             size::{HEADER_FONT, MEDIUM_FONT},
         },
         containers::*,
         controls::*,
-        dark_theme::create_dark_theme,
         display::*,
         font_styles::InheritableFont,
-        theme::{ThemeBackgroundColor, ThemeBorderColor, UiTheme},
+        theme::{ThemeBackgroundColor, ThemeBorderColor},
         tokens,
     },
     prelude::*,
     ui::Selected,
-    ui_widgets::ValueChange,
+    ui_widgets::{Activate, ValueChange},
 };
 
 const PADDING: Val = Val::Px(4.);
@@ -32,9 +30,7 @@ pub struct LevelEditorPlugin;
 
 impl Plugin for LevelEditorPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(FeathersPlugins)
-            .add_sub_state::<EditorMode>()
-            .insert_resource(UiTheme(create_dark_theme()))
+        app.add_sub_state::<EditorMode>()
             .add_systems(
                 OnEnter(AppState::Editor),
                 (setup_level_data, spawn_editor_ui).chain(),
@@ -106,9 +102,65 @@ fn top_bar() -> impl Scene {
         ThemeBorderColor(tokens::MENU_BORDER)
         ThemeBackgroundColor(tokens::MENU_BG)
         Children [
+            @file_action_popup_button()
+            --
             @flex_spacer()
             --
             @editor_mode_selector()
+        ]
+    }
+}
+
+fn file_action_popup_button() -> impl Scene {
+    bsn! {
+        @FeathersMenu
+        Children [
+            @FeathersMenuButton {
+                @caption: bsn! { @caption("File") }
+            }
+            Node {
+                width: px(100),
+                height: percent(100),
+            }
+            --
+            @file_action_popup()
+        ]
+    }
+}
+
+fn file_action_popup() -> impl Scene {
+    bsn! {
+        @FeathersMenuPopup
+        Children [
+            @FeathersMenuItem {
+                @caption: bsn! { @caption("New") }
+            }
+            on(|_: On<Activate>| {
+                info!("Unimplemented");
+            })
+            --
+            @FeathersMenuItem {
+                @caption: bsn! { @caption("Open") }
+            }
+            on(|_: On<Activate>| {
+                info!("Unimplemented");
+            })
+            --
+            @FeathersMenuDivider
+            --
+            @FeathersMenuItem {
+                @caption: bsn! { @caption("Save") }
+            }
+            on(|_: On<Activate>| {
+                info!("Unimplemented");
+            })
+            --
+            @FeathersMenuItem {
+                @caption: bsn! { @caption("Save As") }
+            }
+            on(|_: On<Activate>| {
+                info!("Unimplemented");
+            })
         ]
     }
 }
@@ -152,7 +204,7 @@ fn editor_mode_selector() -> impl Scene {
         }
         Node {
             height: percent(100),
-            width: percent(20),
+            width: px(200),
         }
         on(update_editor_state_from_selection)
     }

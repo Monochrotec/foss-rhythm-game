@@ -1,8 +1,12 @@
+mod error;
 mod level;
 mod settings;
 mod states;
 
-use bevy::{feathers::palette, prelude::*};
+use bevy::{
+    feathers::{FeathersPlugins, dark_theme::create_dark_theme, palette, theme::UiTheme},
+    prelude::*,
+};
 
 use crate::{
     level::MyLevelPlugin,
@@ -17,10 +21,12 @@ fn main() {
     App::new()
         .add_plugins((
             DefaultPlugins.set(ImagePlugin::default_nearest()),
+            FeathersPlugins,
             MyStatePlugin,
             MyLevelPlugin,
             MySettingsPlugin,
         ))
+        .insert_resource(UiTheme(create_dark_theme()))
         .insert_resource(ClearColor(palette::GRAY_0))
         .add_systems(Startup, (setup_camera, straight_to_editor))
         .run();

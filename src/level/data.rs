@@ -4,11 +4,27 @@ use bevy::{
     tasks::IoTaskPool,
 };
 
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
 
-use crate::level::DEFAULT_COLUMN_SPEED;
+use crate::{
+    error::{AsyncErrorAppExt, ErrorableTask},
+    level::DEFAULT_COLUMN_SPEED,
+};
+
+pub struct LevelDataPlugin;
+
+impl Plugin for LevelDataPlugin {
+    fn build(&self, app: &mut App) {
+        app.register_result_type::<(), LevelLoaderError>()
+            .add_observer(save_level_data);
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
@@ -19,6 +35,9 @@ pub enum LevelLoaderError {
 
 #[derive(Resource, Deserialize, Serialize, Clone)]
 pub struct LevelData {
+    #[serde(skip)]
+    pub path: Option<PathBuf>,
+
     pub name: String,
     pub columns: [ColumnData; 6],
 }
@@ -43,6 +62,7 @@ impl Default for ColumnData {
 impl LevelData {
     pub fn new(name: String) -> LevelData {
         Self {
+            path: None,
             name,
             columns: Default::default(),
         }
@@ -54,29 +74,35 @@ impl LevelData {
         Ok(deserialized_level_data)
     }
 
-    pub fn save(&self, path: &Path) {
-        let self_cloned = self.clone();
-        let path_buf = path.to_path_buf();
-
-        // run this as a seperate task to not block
-        // any other code
-        IoTaskPool::get()
-            .spawn(async move {
-                match self_cloned.save_inner(&path_buf).await {
-                    Ok(_) => info!("Saved level '{}'.", self_cloned.name),
-                    Err(error) => error!(
-                        "Failed to save level '{}' to '{}'. {error}",
-                        self_cloned.name,
-                        path_buf.display(),
-                    ),
-                }
-            })
-            .detach();
-    }
-
-    async fn save_inner(&self, path: &Path) -> Result<(), LevelLoaderError> {
+    async fn save_inner(&self) -> Result<(), LevelLoaderError> {
         let serialized_level_data = serde_json::to_string_pretty(self)?;
-        fs::write(path, serialized_level_data)?;
+        fs::write(self.path.clone().unwrap(), serialized_level_data)?;
         Ok(())
     }
+}
+
+#[derive(Event, Clone)]
+pub enum SaveLevelData {
+    Save,
+    SaveAs(PathBuf),
+}
+
+fn save_level_data(
+    event: On<SaveLevelData>,
+    mut commands: Commands,
+    mut level_data: ResMut<LevelData>,
+) {
+    let event_cloned = event.clone();
+    let level_data_cloned = level_data.clone();
+
+    let task = match event_cloned {
+        SaveLevelData::Save => todo!(),
+        SaveLevelData::SaveAs(path_buf) => {
+            level_data.path = Some(path_buf);
+
+            IoTaskPool::get().spawn(async move { level_data_cloned.save_inner().await })
+        }
+    };
+
+    commands.spawn(ErrorableTask(task));
 }

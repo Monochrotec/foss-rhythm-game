@@ -8,7 +8,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WINDOW_HEIGHT,
-    level::{data::LevelData, editor::LevelEditorPlugin},
+    level::{
+        data::{LevelData, LevelDataPlugin},
+        editor::LevelEditorPlugin,
+    },
     settings::{KeybindAction, Keybinds},
     states::{AppState, PlayingLevelState},
 };
@@ -27,7 +30,7 @@ pub struct MyLevelPlugin;
 
 impl Plugin for MyLevelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(LevelEditorPlugin)
+        app.add_plugins((LevelDataPlugin, LevelEditorPlugin))
             .add_message::<WrongPress>()
             .init_resource::<InLevelTime>()
             .init_resource::<InLevelTime>()
