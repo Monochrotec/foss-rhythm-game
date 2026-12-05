@@ -1,5 +1,6 @@
 mod data;
 mod editor;
+mod selector;
 
 use std::time::Duration;
 
@@ -8,10 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WINDOW_HEIGHT,
-    level::{
-        data::{LevelData, LevelDataPlugin},
-        editor::LevelEditorPlugin,
-    },
+    level::{data::LevelData, editor::LevelEditorPlugin},
     settings::{KeybindAction, Keybinds},
     states::{AppState, PlayingLevelState},
 };
@@ -30,7 +28,7 @@ pub struct MyLevelPlugin;
 
 impl Plugin for MyLevelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((LevelDataPlugin, LevelEditorPlugin))
+        app.add_plugins(LevelEditorPlugin)
             .add_message::<WrongPress>()
             .init_resource::<InLevelTime>()
             .init_resource::<InLevelTime>()

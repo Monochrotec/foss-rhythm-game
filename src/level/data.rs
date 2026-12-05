@@ -1,7 +1,7 @@
 use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
-    tasks::IoTaskPool,
+    tasks::AsyncComputeTaskPool,
 };
 
 use std::{
@@ -12,19 +12,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    error::{AsyncErrorAppExt, ErrorableTask},
-    level::DEFAULT_COLUMN_SPEED,
-};
-
-pub struct LevelDataPlugin;
-
-impl Plugin for LevelDataPlugin {
-    fn build(&self, app: &mut App) {
-        app.register_result_type::<(), LevelLoaderError>()
-            .add_observer(save_level_data);
-    }
-}
+use crate::{error::ErrorChannel, level::DEFAULT_COLUMN_SPEED};
 
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
@@ -74,35 +62,49 @@ impl LevelData {
         Ok(deserialized_level_data)
     }
 
-    async fn save_inner(&self) -> Result<(), LevelLoaderError> {
+    async fn save_inner(&self, path: &Path) -> Result<(), LevelLoaderError> {
         let serialized_level_data = serde_json::to_string_pretty(self)?;
-        fs::write(self.path.clone().unwrap(), serialized_level_data)?;
+        fs::write(path, serialized_level_data)?;
         Ok(())
     }
 }
 
-#[derive(Event, Clone)]
 pub enum SaveLevelData {
     Save,
-    SaveAs(PathBuf),
+    SaveAs,
 }
 
-fn save_level_data(
-    event: On<SaveLevelData>,
-    mut commands: Commands,
-    mut level_data: ResMut<LevelData>,
-) {
-    let event_cloned = event.clone();
-    let level_data_cloned = level_data.clone();
+impl Command for SaveLevelData {
+    type Out = ();
 
-    let task = match event_cloned {
-        SaveLevelData::Save => todo!(),
-        SaveLevelData::SaveAs(path_buf) => {
-            level_data.path = Some(path_buf);
+    fn apply(self, world: &mut World) -> Self::Out {
+        let error_sender = world
+            .get_resource::<ErrorChannel>()
+            .expect("Resource ErrorChannel does not exist. this is a bug")
+            .sender
+            .clone();
 
-            IoTaskPool::get().spawn(async move { level_data_cloned.save_inner().await })
-        }
-    };
+        let level_data = world
+            .get_resource::<LevelData>()
+            .expect("Resource LevelData does not exist. this is a bug")
+            .clone();
 
-    commands.spawn(ErrorableTask(task));
+        AsyncComputeTaskPool::get()
+            .spawn(async move {
+                let path_buf = match (self, level_data.path.clone()) {
+                    (SaveLevelData::Save, None) => todo!(),
+                    (SaveLevelData::Save, Some(path_buf)) => path_buf,
+                    // if a path is provided by the command then just use that one
+                    // and overide the path in level_data itself
+                    (SaveLevelData::SaveAs, _) => {
+                        todo!()
+                    }
+                };
+
+                if let Err(error) = level_data.save_inner(&path_buf).await {
+                    error_sender.send(Box::new(error)).unwrap();
+                }
+            })
+            .detach();
+    }
 }

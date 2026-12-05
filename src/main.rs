@@ -6,11 +6,12 @@ mod states;
 use bevy::{
     feathers::{FeathersPlugins, dark_theme::create_dark_theme, palette, theme::UiTheme},
     prelude::*,
+    settings::SettingsPlugin,
 };
 
 use crate::{
+    error::MyErrorHandlerPlugin,
     level::MyLevelPlugin,
-    settings::MySettingsPlugin,
     states::{AppState, MyStatePlugin},
 };
 
@@ -22,9 +23,10 @@ fn main() {
         .add_plugins((
             DefaultPlugins.set(ImagePlugin::default_nearest()),
             FeathersPlugins,
+            SettingsPlugin::new(APP_NAME),
+            MyErrorHandlerPlugin,
             MyStatePlugin,
             MyLevelPlugin,
-            MySettingsPlugin,
         ))
         .insert_resource(UiTheme(create_dark_theme()))
         .insert_resource(ClearColor(palette::GRAY_0))

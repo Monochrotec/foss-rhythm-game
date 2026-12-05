@@ -1,18 +1,12 @@
+use std::path::PathBuf;
+
 use bevy::{
     platform::collections::HashMap,
     prelude::*,
-    settings::{ReflectSettingsGroup, SettingsGroup, SettingsPlugin},
+    settings::{ReflectSettingsGroup, SettingsGroup},
 };
 
 use crate::APP_NAME;
-
-pub struct MySettingsPlugin;
-
-impl Plugin for MySettingsPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_plugins(SettingsPlugin::new(APP_NAME));
-    }
-}
 
 #[derive(Debug, Reflect, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeybindAction {
@@ -63,5 +57,21 @@ impl Keybinds {
         }
 
         false
+    }
+}
+
+#[derive(Resource, SettingsGroup, Reflect, Default)]
+pub enum LevelFolderPath {
+    #[default]
+    DataDir,
+    Custom(PathBuf),
+}
+
+impl LevelFolderPath {
+    pub fn to_path_buf(&self) -> Option<PathBuf> {
+        match self {
+            LevelFolderPath::DataDir => dirs::data_dir().map(|p| p.join(APP_NAME).join("levels")),
+            LevelFolderPath::Custom(path_buf) => dirs::home_dir().map(|p| p.join(path_buf)),
+        }
     }
 }

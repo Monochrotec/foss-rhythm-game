@@ -129,15 +129,19 @@ fn file_action_popup_button() -> impl Scene {
 }
 
 fn file_action_popup() -> impl Scene {
+    fn new_level_data(_: On<Activate>, mut commands: Commands) {
+        commands.insert_resource(LevelData::new("Unnamed".into()));
+    }
+
+    fn open_level_data(_: On<Activate>) {}
+
     bsn! {
         @FeathersMenuPopup
         Children [
             @FeathersMenuItem {
                 @caption: bsn! { @caption("New") }
             }
-            on(|_: On<Activate>| {
-                info!("Unimplemented");
-            })
+            on(new_level_data)
             --
             @FeathersMenuItem {
                 @caption: bsn! { @caption("Open") }
