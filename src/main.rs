@@ -12,7 +12,7 @@ use bevy::{
 use crate::{
     error::MyErrorHandlerPlugin,
     level::MyLevelPlugin,
-    states::{AppState, MyStatePlugin},
+    states::{MainMenuState, MyStatePlugin},
 };
 
 const APP_NAME: &str = "org.Monochrotec.foss-rhythm-game";
@@ -30,12 +30,12 @@ fn main() {
         ))
         .insert_resource(UiTheme(create_dark_theme()))
         .insert_resource(ClearColor(palette::GRAY_0))
-        .add_systems(Startup, (setup_camera, straight_to_editor))
+        .add_systems(Startup, (setup_camera, straight_to_level_selector))
         .run();
 }
 
-fn straight_to_editor(mut next_app_state: ResMut<NextState<AppState>>) {
-    next_app_state.set(AppState::Editor);
+fn straight_to_level_selector(mut next_main_menu_state: ResMut<NextState<MainMenuState>>) {
+    next_main_menu_state.set(MainMenuState::LevelSelector);
 }
 
 fn setup_camera(mut commands: Commands) {

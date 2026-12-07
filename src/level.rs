@@ -2,16 +2,17 @@ mod data;
 mod editor;
 mod selector;
 
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use bevy::{prelude::*, time::Stopwatch};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     WINDOW_HEIGHT,
-    level::{data::LevelData, editor::LevelEditorPlugin},
+    error::ErrorChannel,
+    level::{data::LevelData, editor::LevelEditorPlugin, selector::LevelSelectorPluging},
     settings::{KeybindAction, Keybinds},
-    states::{AppState, PlayingLevelState},
+    states::AppState,
 };
 
 /// Really hard to explain for me what i did but the hit place is
@@ -28,7 +29,7 @@ pub struct MyLevelPlugin;
 
 impl Plugin for MyLevelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(LevelEditorPlugin)
+        app.add_plugins((LevelEditorPlugin, LevelSelectorPluging))
             .add_message::<WrongPress>()
             .init_resource::<InLevelTime>()
             .init_resource::<InLevelTime>()
@@ -45,6 +46,11 @@ impl Plugin for MyLevelPlugin {
             );
     }
 }
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default, SubStates)]
+#[source(AppState = AppState::InGame)]
+struct PlayingLevelState(Option<PathBuf>);
+
 /// this is for when u press while there isnt any notes in range
 #[derive(Message)]
 struct WrongPress;
@@ -77,20 +83,25 @@ enum NoteState {
 fn setup_level(
     mut commands: Commands,
 
+    error_channel: Res<ErrorChannel>,
+
+    level_data_opt: Option<Res<LevelData>>,
     playing_level_state: Res<State<PlayingLevelState>>,
 
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    let level_data = match LevelData::load(&playing_level_state.0) {
-        Ok(level_data) => level_data,
-        Err(error) => {
-            error!(
-                "Failed to load level data file '{}', {error}",
-                playing_level_state.0.display(),
-            );
-            return;
-        }
+    let level_data = match (&level_data_opt, &playing_level_state.0) {
+        (None, None) => todo!(),
+        (None, Some(path_buf)) => &match LevelData::load(&path_buf) {
+            Ok(level_data) => level_data,
+            Err(error) => {
+                let _ = error_channel.sender.send(Box::new(error));
+
+                return;
+            }
+        },
+        (Some(level_data), _) => &level_data,
     };
 
     let hit_place_shape = meshes.add(

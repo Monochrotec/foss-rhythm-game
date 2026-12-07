@@ -21,10 +21,7 @@ const SPACING: Val = Val::Px(4.);
 const BORDER: Val = Val::Px(1.);
 const BORDER_RADIUS: Val = Val::Px(5.);
 
-use crate::{
-    level::data::LevelData,
-    states::{AppState, EditingLevelState},
-};
+use crate::{level::data::LevelData, states::AppState};
 
 pub struct LevelEditorPlugin;
 
@@ -338,17 +335,8 @@ fn themed_widget_inner() -> impl Scene {
 #[derive(Component, Clone, Default)]
 struct ColumnSpeedModifier(usize);
 
-fn setup_level_data(editing_level_state: Res<State<EditingLevelState>>, mut commands: Commands) {
-    commands.insert_resource(match &**editing_level_state {
-        EditingLevelState::New => LevelData::new("eee".into()),
-        EditingLevelState::AlreadyExisting(path_buf) => {
-            if let Ok(level_data) = LevelData::load(path_buf) {
-                level_data
-            } else {
-                return;
-            }
-        }
-    });
+fn setup_level_data(mut commands: Commands) {
+    commands.insert_resource(LevelData::new("Untitled".into()));
 }
 
 fn spawn_level_settings(mut commands: Commands, root_node_query: Query<Entity, With<RootNode>>) {

@@ -60,7 +60,23 @@ impl Keybinds {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("Failed to get entries in the levels folder. {0}")]
+pub enum LevelFolderEntryErrors {
+    IoError(#[from] std::io::Error),
+    #[error("Failed to convert OsString to String.")]
+    OsStringToStringError(std::ffi::OsString),
+}
+
+/// cannot define this with the thiserror derive macro
+impl From<std::ffi::OsString> for LevelFolderEntryErrors {
+    fn from(value: std::ffi::OsString) -> Self {
+        Self::OsStringToStringError(value)
+    }
+}
+
 #[derive(Resource, SettingsGroup, Reflect, Default)]
+#[reflect(Resource, SettingsGroup, Default)]
 pub enum LevelFolderPath {
     #[default]
     DataDir,
@@ -68,10 +84,20 @@ pub enum LevelFolderPath {
 }
 
 impl LevelFolderPath {
-    pub fn to_path_buf(&self) -> Option<PathBuf> {
+    pub fn to_path_buf(&self) -> PathBuf {
         match self {
-            LevelFolderPath::DataDir => dirs::data_dir().map(|p| p.join(APP_NAME).join("levels")),
-            LevelFolderPath::Custom(path_buf) => dirs::home_dir().map(|p| p.join(path_buf)),
+            LevelFolderPath::DataDir => dirs::data_dir().unwrap().join(APP_NAME).join("levels"),
+            LevelFolderPath::Custom(path_buf) => dirs::home_dir().unwrap().join(path_buf),
         }
+    }
+
+    pub fn list_contents(&self) -> Result<Vec<String>, LevelFolderEntryErrors> {
+        let mut entries = Vec::new();
+
+        for entry_result in self.to_path_buf().read_dir()? {
+            entries.push(entry_result?.file_name().into_string()?);
+        }
+
+        Ok(entries)
     }
 }
