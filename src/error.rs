@@ -12,30 +12,22 @@ pub struct MyErrorHandlerPlugin;
 
 impl Plugin for MyErrorHandlerPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ErrorChannel>()
+        let (sender, receiver) = crossbeam_channel::unbounded();
+
+        app.insert_resource(ErrorSender(sender))
+            .insert_resource(ErrorReceiver(receiver))
             .add_systems(Update, handle_errors);
     }
 }
 
-pub type ErrorSender = Sender<Box<dyn std::error::Error + Send>>;
-type ErrorReciever = Receiver<Box<dyn std::error::Error + Send>>;
+#[derive(Resource, Clone, Deref)]
+pub struct ErrorSender(Sender<Box<dyn std::fmt::Display + Send>>);
 
 #[derive(Resource)]
-pub struct ErrorChannel {
-    pub sender: ErrorSender,
-    receiver: ErrorReciever,
-}
+struct ErrorReceiver(Receiver<Box<dyn std::fmt::Display + Send>>);
 
-impl Default for ErrorChannel {
-    fn default() -> Self {
-        let (sender, receiver) = crossbeam_channel::unbounded();
-
-        Self { sender, receiver }
-    }
-}
-
-fn handle_errors(mut commands: Commands, channel: Res<ErrorChannel>) {
-    for error in channel.receiver.try_iter() {
+fn handle_errors(mut commands: Commands, error_receiver: Res<ErrorReceiver>) {
+    for error in error_receiver.0.try_iter() {
         commands.spawn_scene(error_dialog(error.to_string()));
         error!("{error}");
     }

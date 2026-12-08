@@ -9,8 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WINDOW_HEIGHT,
-    error::ErrorChannel,
-    level::{data::LevelData, editor::LevelEditorPlugin, selector::LevelSelectorPluging},
+    error::ErrorSender,
+    level::{
+        data::{LevelData, LevelDataPlugin},
+        editor::LevelEditorPlugin,
+        selector::LevelSelectorPluging,
+    },
     settings::{KeybindAction, Keybinds},
     states::AppState,
 };
@@ -29,7 +33,7 @@ pub struct MyLevelPlugin;
 
 impl Plugin for MyLevelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((LevelEditorPlugin, LevelSelectorPluging))
+        app.add_plugins((LevelDataPlugin, LevelEditorPlugin, LevelSelectorPluging))
             .add_message::<WrongPress>()
             .init_resource::<InLevelTime>()
             .init_resource::<InLevelTime>()
@@ -83,7 +87,7 @@ enum NoteState {
 fn setup_level(
     mut commands: Commands,
 
-    error_channel: Res<ErrorChannel>,
+    error_channel: Res<ErrorSender>,
 
     level_data_opt: Option<Res<LevelData>>,
     playing_level_state: Res<State<PlayingLevelState>>,
@@ -96,7 +100,7 @@ fn setup_level(
         (None, Some(path_buf)) => &match LevelData::load(&path_buf) {
             Ok(level_data) => level_data,
             Err(error) => {
-                let _ = error_channel.sender.send(Box::new(error));
+                let _ = error_channel.send(Box::new(error));
 
                 return;
             }

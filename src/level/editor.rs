@@ -1,9 +1,8 @@
+use std::path::PathBuf;
+
 use bevy::{
     feathers::{
-        constants::{
-            fonts,
-            size::{HEADER_FONT, MEDIUM_FONT},
-        },
+        constants::{fonts, size::MEDIUM_FONT},
         containers::*,
         controls::*,
         display::*,
@@ -19,15 +18,18 @@ use bevy::{
 const PADDING: Val = Val::Px(4.);
 const SPACING: Val = Val::Px(4.);
 const BORDER: Val = Val::Px(1.);
-const BORDER_RADIUS: Val = Val::Px(5.);
 
-use crate::{level::data::LevelData, states::AppState};
+use crate::{
+    level::data::{LevelData, SaveLevelData},
+    states::AppState,
+};
 
 pub struct LevelEditorPlugin;
 
 impl Plugin for LevelEditorPlugin {
     fn build(&self, app: &mut App) {
         app.add_sub_state::<EditorMode>()
+            .add_sub_state::<EditingLevelState>()
             .add_systems(
                 OnEnter(AppState::Editor),
                 (setup_level_data, spawn_editor_ui).chain(),
@@ -39,6 +41,10 @@ impl Plugin for LevelEditorPlugin {
             );
     }
 }
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default, Deref, SubStates)]
+#[source(AppState = AppState::Editor)]
+pub struct EditingLevelState(Option<PathBuf>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, SubStates)]
 #[source(AppState = AppState::Editor)]
@@ -86,6 +92,10 @@ fn editor_ui() -> impl Scene {
 }
 
 fn top_bar() -> impl Scene {
+    fn save(_: On<Activate>, mut commands: Commands) {
+        commands.trigger(SaveLevelData);
+    }
+
     bsn! {
         Node {
             align_items: AlignItems::Center,
@@ -99,69 +109,14 @@ fn top_bar() -> impl Scene {
         ThemeBorderColor(tokens::MENU_BORDER)
         ThemeBackgroundColor(tokens::MENU_BG)
         Children [
-            @file_action_popup_button()
+            @editor_mode_selector()
             --
             @flex_spacer()
             --
-            @editor_mode_selector()
-        ]
-    }
-}
-
-fn file_action_popup_button() -> impl Scene {
-    bsn! {
-        @FeathersMenu
-        Children [
-            @FeathersMenuButton {
-                @caption: bsn! { @caption("File") }
-            }
-            Node {
-                width: px(100),
-                height: percent(100),
-            }
-            --
-            @file_action_popup()
-        ]
-    }
-}
-
-fn file_action_popup() -> impl Scene {
-    fn new_level_data(_: On<Activate>, mut commands: Commands) {
-        commands.insert_resource(LevelData::new("Unnamed".into()));
-    }
-
-    fn open_level_data(_: On<Activate>) {}
-
-    bsn! {
-        @FeathersMenuPopup
-        Children [
-            @FeathersMenuItem {
-                @caption: bsn! { @caption("New") }
-            }
-            on(new_level_data)
-            --
-            @FeathersMenuItem {
-                @caption: bsn! { @caption("Open") }
-            }
-            on(|_: On<Activate>| {
-                info!("Unimplemented");
-            })
-            --
-            @FeathersMenuDivider
-            --
-            @FeathersMenuItem {
+            @FeathersButton {
                 @caption: bsn! { @caption("Save") }
             }
-            on(|_: On<Activate>| {
-                info!("Unimplemented");
-            })
-            --
-            @FeathersMenuItem {
-                @caption: bsn! { @caption("Save As") }
-            }
-            on(|_: On<Activate>| {
-                info!("Unimplemented");
-            })
+            on(save)
         ]
     }
 }
@@ -234,20 +189,28 @@ fn level_settings() -> impl Scene {
 
 fn all_column_speed_settings() -> impl Scene {
     bsn! {
-        @themed_widget("Column speeds")
+        @pane()
         Children [
-            @column_speed_settings(0)
+            @pane_header()
+            Children [
+                @label ("Column speeds")
+            ]
             --
-            @column_speed_settings(1)
-            --
-            @column_speed_settings(2)
-            --
-            @column_speed_settings(3)
-            --
-            @column_speed_settings(4)
-            --
-            @column_speed_settings(5)
-            --
+            @pane_body()
+            Children [
+                @column_speed_settings(0)
+                --
+                @column_speed_settings(1)
+                --
+                @column_speed_settings(2)
+                --
+                @column_speed_settings(3)
+                --
+                @column_speed_settings(4)
+                --
+                @column_speed_settings(5)
+                --
+            ]
         ]
     }
 }
@@ -266,7 +229,6 @@ fn column_speed_settings(column_id: usize) -> impl Scene {
     let column_id_string = column_id.to_string();
 
     bsn! {
-        @themed_widget_inner()
         Node {
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
@@ -289,46 +251,6 @@ fn column_speed_settings(column_id: usize) -> impl Scene {
             }
             on(on_value_change)
         ]
-    }
-}
-
-fn themed_widget(title: &'static str) -> impl Scene {
-    bsn! {
-        Node {
-            align_items: AlignItems::Start,
-            justify_content: JustifyContent::Start,
-            flex_direction: FlexDirection::Column,
-            border: BORDER,
-            border_radius: BORDER_RADIUS,
-        }
-        ThemeBorderColor(tokens::MENU_BORDER)
-        ThemeBackgroundColor(tokens::MENU_BG)
-        Children [
-            Node {
-                align_items: AlignItems::Start,
-                justify_content: JustifyContent::Center,
-                flex_direction: FlexDirection::Column,
-                padding: PADDING,
-                height: px(24),
-                width: percent(100),
-            }
-            ThemeBackgroundColor(tokens::MENU_BORDER)
-            InheritableFont {
-                font: fonts::REGULAR
-                font_size: HEADER_FONT,
-            }
-            Children [
-                @caption(title)
-            ]
-        ]
-    }
-}
-
-fn themed_widget_inner() -> impl Scene {
-    bsn! {
-        Node {
-            padding: PADDING,
-        }
     }
 }
 

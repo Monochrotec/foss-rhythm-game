@@ -1,18 +1,26 @@
 use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
-    tasks::AsyncComputeTaskPool,
+    tasks::IoTaskPool,
 };
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{fs, path::Path, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{error::ErrorChannel, level::DEFAULT_COLUMN_SPEED};
+use crate::{
+    error::ErrorSender,
+    level::{DEFAULT_COLUMN_SPEED, editor::EditingLevelState},
+    settings::LevelFolderPath,
+};
+
+pub struct LevelDataPlugin;
+
+impl Plugin for LevelDataPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_observer(save_level_data);
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
@@ -23,9 +31,6 @@ pub enum LevelLoaderError {
 
 #[derive(Resource, Deserialize, Serialize, Clone)]
 pub struct LevelData {
-    #[serde(skip)]
-    pub path: Option<PathBuf>,
-
     pub name: String,
     pub columns: [ColumnData; 6],
 }
@@ -50,7 +55,6 @@ impl Default for ColumnData {
 impl LevelData {
     pub fn new(name: String) -> LevelData {
         Self {
-            path: None,
             name,
             columns: Default::default(),
         }
@@ -69,42 +73,36 @@ impl LevelData {
     }
 }
 
-pub enum SaveLevelData {
-    Save,
-    SaveAs,
-}
+#[derive(Event)]
+pub struct SaveLevelData;
 
-impl Command for SaveLevelData {
-    type Out = ();
+fn save_level_data(
+    _: On<SaveLevelData>,
 
-    fn apply(self, world: &mut World) -> Self::Out {
-        let error_sender = world
-            .get_resource::<ErrorChannel>()
-            .expect("Resource ErrorChannel does not exist. this is a bug")
-            .sender
-            .clone();
+    error_sender: Res<ErrorSender>,
 
-        let level_data = world
-            .get_resource::<LevelData>()
-            .expect("Resource LevelData does not exist. this is a bug")
-            .clone();
+    playing_level_state: Res<State<EditingLevelState>>,
+    level_folder_path: Res<LevelFolderPath>,
+    level_data: Res<LevelData>,
+) {
+    let Some(path_buf) = playing_level_state
+        .as_deref()
+        .clone()
+        .map(|p| level_folder_path.to_path_buf().join(p))
+    else {
+        let _ = error_sender.send(Box::new("Not yet implemented a path selector"));
 
-        AsyncComputeTaskPool::get()
-            .spawn(async move {
-                let path_buf = match (self, level_data.path.clone()) {
-                    (SaveLevelData::Save, None) => todo!(),
-                    (SaveLevelData::Save, Some(path_buf)) => path_buf,
-                    // if a path is provided by the command then just use that one
-                    // and overide the path in level_data itself
-                    (SaveLevelData::SaveAs, _) => {
-                        todo!()
-                    }
-                };
+        return;
+    };
 
-                if let Err(error) = level_data.save_inner(&path_buf).await {
-                    error_sender.send(Box::new(error)).unwrap();
-                }
-            })
-            .detach();
-    }
+    let error_sender_cloned = error_sender.clone();
+    let level_data_cloned = level_data.clone();
+
+    IoTaskPool::get()
+        .spawn(async move {
+            if let Err(error) = level_data_cloned.save_inner(&path_buf).await {
+                let _ = error_sender_cloned.send(Box::new(error));
+            }
+        })
+        .detach();
 }
