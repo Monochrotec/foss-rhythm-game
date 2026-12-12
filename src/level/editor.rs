@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use bevy::{
     feathers::{
         constants::{fonts, size::MEDIUM_FONT},
@@ -21,7 +19,7 @@ const BORDER: Val = Val::Px(1.);
 
 use crate::{
     level::data::{LevelData, SaveLevelData},
-    states::AppState,
+    states::{AppState, MainMenuState},
 };
 
 pub struct LevelEditorPlugin;
@@ -44,7 +42,7 @@ impl Plugin for LevelEditorPlugin {
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default, Deref, SubStates)]
 #[source(AppState = AppState::Editor)]
-pub struct EditingLevelState(Option<PathBuf>);
+pub struct EditingLevelState(pub Option<String>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, SubStates)]
 #[source(AppState = AppState::Editor)]
@@ -66,7 +64,7 @@ impl EditorMode {
 }
 
 #[derive(Component, Clone, Default)]
-struct RootNode;
+struct RootEditorNode;
 
 /// this component represents the editor mode the
 /// option in the editor mode selector should be activated
@@ -76,7 +74,8 @@ struct RepresentEditorMode(EditorMode);
 
 fn editor_ui() -> impl Scene {
     bsn! {
-        RootNode
+        DespawnOnExit::<AppState>(AppState::Editor)
+        RootEditorNode
         Node {
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Start,
@@ -94,6 +93,15 @@ fn editor_ui() -> impl Scene {
 fn top_bar() -> impl Scene {
     fn save(_: On<Activate>, mut commands: Commands) {
         commands.trigger(SaveLevelData);
+    }
+
+    fn quit(
+        _: On<Activate>,
+        mut next_app_state: ResMut<NextState<AppState>>,
+        mut next_main_menu_state: ResMut<NextState<MainMenuState>>,
+    ) {
+        next_app_state.set(AppState::MainMenu);
+        next_main_menu_state.set(MainMenuState::LevelSelector);
     }
 
     bsn! {
@@ -117,6 +125,11 @@ fn top_bar() -> impl Scene {
                 @caption: bsn! { @caption("Save") }
             }
             on(save)
+            --
+            @FeathersButton {
+                @caption: bsn! { @caption("Quit") }
+            }
+            on(quit)
         ]
     }
 }
@@ -261,7 +274,10 @@ fn setup_level_data(mut commands: Commands) {
     commands.insert_resource(LevelData::new("Untitled".into()));
 }
 
-fn spawn_level_settings(mut commands: Commands, root_node_query: Query<Entity, With<RootNode>>) {
+fn spawn_level_settings(
+    mut commands: Commands,
+    root_node_query: Query<Entity, With<RootEditorNode>>,
+) {
     for root_node_entity in root_node_query {
         let level_settings_entity = commands.spawn_scene(level_settings()).id();
 

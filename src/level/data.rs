@@ -1,10 +1,24 @@
 use bevy::{
+    feathers::{
+        controls::{
+            FeathersButton, FeathersDialog, FeathersDialogBody, FeathersDialogClose,
+            FeathersDialogFooter, FeathersDialogHeader, FeathersTextInput,
+            FeathersTextInputContainer,
+        },
+        display::caption,
+    },
     platform::collections::{HashMap, HashSet},
     prelude::*,
     tasks::IoTaskPool,
+    text::EditableText,
+    ui_widgets::{Activate, RequestClose},
 };
 
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +85,16 @@ impl LevelData {
         fs::write(path, serialized_level_data)?;
         Ok(())
     }
+
+    fn spawn_save_inner(self, path_buf: PathBuf, error_sender: ErrorSender) {
+        IoTaskPool::get()
+            .spawn(async move {
+                if let Err(error) = self.save_inner(&path_buf).await {
+                    let _ = error_sender.send(Box::new(error));
+                }
+            })
+            .detach();
+    }
 }
 
 #[derive(Event)]
@@ -79,30 +103,86 @@ pub struct SaveLevelData;
 fn save_level_data(
     _: On<SaveLevelData>,
 
+    mut commands: Commands,
+
     error_sender: Res<ErrorSender>,
 
-    playing_level_state: Res<State<EditingLevelState>>,
+    editing_level_state: Res<State<EditingLevelState>>,
     level_folder_path: Res<LevelFolderPath>,
     level_data: Res<LevelData>,
 ) {
-    let Some(path_buf) = playing_level_state
+    let Some(path_buf) = editing_level_state
         .as_deref()
         .clone()
-        .map(|p| level_folder_path.to_path_buf().join(p))
+        .map(|s| level_folder_path.to_path_buf().join(s))
     else {
-        let _ = error_sender.send(Box::new("Not yet implemented a path selector"));
+        // Spawn a save-as dialog if there isn't any
+        commands.spawn_scene(save_as_dialog());
 
         return;
     };
 
-    let error_sender_cloned = error_sender.clone();
-    let level_data_cloned = level_data.clone();
+    level_data
+        .clone()
+        .spawn_save_inner(path_buf, error_sender.clone());
+}
 
-    IoTaskPool::get()
-        .spawn(async move {
-            if let Err(error) = level_data_cloned.save_inner(&path_buf).await {
-                let _ = error_sender_cloned.send(Box::new(error));
+#[derive(Component, Clone, Default)]
+struct SaveAsTextInput;
+
+fn save_as_dialog() -> impl Scene {
+    fn on_save_button_press(
+        _: On<Activate>,
+        mut commands: Commands,
+
+        mut next_editing_level_state: ResMut<NextState<EditingLevelState>>,
+        save_as_editable_text: Single<&EditableText, With<SaveAsTextInput>>,
+    ) {
+        next_editing_level_state.set(EditingLevelState(Some(
+            save_as_editable_text.value().to_string(),
+        )));
+
+        commands.trigger(SaveLevelData);
+    }
+
+    bsn! {
+        @FeathersDialog {
+            @width: percent(50),
+            @contents: bsn_list! {
+                @FeathersDialogHeader
+                Children [
+                    @caption("Save as")
+                    --
+                    @FeathersDialogClose
+                ]
+                --
+                @FeathersDialogBody
+                Children [
+                    @FeathersTextInputContainer
+                    Node {
+                        flex_grow: 1.
+                    }
+                    Children [
+                        @FeathersTextInput
+                        SaveAsTextInput
+                    ]
+                ]
+                --
+                @FeathersDialogFooter
+                Children [
+                    @FeathersButton {
+                        @caption: bsn! { @caption("Save")}
+                    }
+                    Node {
+                        width: percent(100),
+                        height: percent(100),
+                    }
+                    on(on_save_button_press)
+                ]
             }
+        }
+        on(|event: On<RequestClose>, mut commands: Commands| {
+            commands.entity(event.event_target()).despawn();
         })
-        .detach();
+    }
 }

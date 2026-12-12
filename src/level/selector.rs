@@ -1,4 +1,5 @@
 use bevy::{
+    mesh::skinning::SkinnedMeshBoundsError::MeshAttributeError,
     prelude::*,
     ui_widgets::{Activate, Button},
 };
@@ -31,7 +32,7 @@ fn setup_level_selector(
         }
     };
 
-    let level_selector_row_entities: Vec<Entity> = level_folder_contents
+    let mut level_selector_row_entities: Vec<Entity> = level_folder_contents
         .into_iter()
         .map(|entry| {
             commands
@@ -43,6 +44,8 @@ fn setup_level_selector(
                 .id()
         })
         .collect();
+
+    level_selector_row_entities.push(commands.spawn_scene(new_level_button()).id());
 
     commands
         .spawn_scene(bsn! {
@@ -59,17 +62,11 @@ struct LevelSelectorContainer;
 
 fn level_selector_container() -> impl Scene {
     bsn! {
+        DespawnOnExit::<MainMenuState>(MainMenuState::LevelSelector)
         LevelSelectorContainer
         Node {
             flex_direction: FlexDirection::Column,
         }
-        Children [
-            @new_level_button()
-            Node {
-                width: px(200),
-                height: percent(100),
-            }
-        ]
     }
 }
 
@@ -96,18 +93,7 @@ fn new_level_button() -> impl Scene {
     }
 
     bsn! {
-        Button
-        Node {
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            border: px(2),
-        }
-        BackgroundColor(Color::BLACK)
-        BorderColor::all(Color::WHITE)
-        Children [
-            Text("new level")
-            TextColor(Color::WHITE)
-        ]
+        @level_selector_row("New level".into(), String::new(), String::new())
         on(open_editor)
     }
 }
