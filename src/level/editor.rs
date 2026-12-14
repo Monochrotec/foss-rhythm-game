@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use bevy::{
     feathers::{
         constants::{fonts, size::MEDIUM_FONT},
@@ -18,7 +20,7 @@ const SPACING: Val = Val::Px(4.);
 const BORDER: Val = Val::Px(1.);
 
 use crate::{
-    level::data::{LevelData, SaveLevelData},
+    level::data::{LevelData, OpenLevelData, SaveLevelData},
     states::{AppState, MainMenuState},
 };
 
@@ -42,7 +44,7 @@ impl Plugin for LevelEditorPlugin {
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default, Deref, SubStates)]
 #[source(AppState = AppState::Editor)]
-pub struct EditingLevelState(pub Option<String>);
+pub struct EditingLevelState(pub Option<PathBuf>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, SubStates)]
 #[source(AppState = AppState::Editor)]
@@ -91,10 +93,6 @@ fn editor_ui() -> impl Scene {
 }
 
 fn top_bar() -> impl Scene {
-    fn save(_: On<Activate>, mut commands: Commands) {
-        commands.trigger(SaveLevelData);
-    }
-
     fn quit(
         _: On<Activate>,
         mut next_app_state: ResMut<NextState<AppState>>,
@@ -117,19 +115,76 @@ fn top_bar() -> impl Scene {
         ThemeBorderColor(tokens::MENU_BORDER)
         ThemeBackgroundColor(tokens::MENU_BG)
         Children [
-            @editor_mode_selector()
+            @file_action_popup()
             --
             @flex_spacer()
             --
-            @FeathersButton {
-                @caption: bsn! { @caption("Save") }
-            }
-            on(save)
+            @editor_mode_selector()
             --
             @FeathersButton {
                 @caption: bsn! { @caption("Quit") }
             }
             on(quit)
+        ]
+    }
+}
+
+fn file_action_popup() -> impl Scene {
+    fn new(
+        _: On<Activate>,
+        mut commands: Commands,
+        mut next_editing_level_state: ResMut<NextState<EditingLevelState>>,
+    ) {
+        commands.insert_resource(LevelData::default());
+        next_editing_level_state.set(EditingLevelState(None));
+    }
+
+    fn open(_: On<Activate>, mut commands: Commands) {
+        commands.trigger(OpenLevelData);
+    }
+
+    fn save(_: On<Activate>, mut commands: Commands) {
+        commands.trigger(SaveLevelData::Save);
+    }
+
+    fn save_as(_: On<Activate>, mut commands: Commands) {
+        commands.trigger(SaveLevelData::SaveAs);
+    }
+
+    bsn! {
+        @FeathersMenu
+        Children [
+            @FeathersMenuButton {
+                @caption: bsn! { @caption("File") }
+            }
+            Node {
+                height: percent(100)
+            }
+            --
+            @FeathersMenuPopup
+            Children [
+                @FeathersMenuItem {
+                    @caption: bsn! { @caption("New") }
+                }
+                on(new)
+                --
+                @FeathersMenuItem {
+                    @caption: bsn! { @caption("Open") }
+                }
+                on(open)
+                --
+                @FeathersMenuDivider
+                --
+                @FeathersMenuItem {
+                    @caption: bsn! { @caption("Save") }
+                }
+                on(save)
+                --
+                @FeathersMenuItem {
+                    @caption: bsn! { @caption("Save as") }
+                }
+                on(save_as)
+            ]
         ]
     }
 }
@@ -184,8 +239,8 @@ fn level_settings() -> impl Scene {
         DespawnOnExit::<EditorMode>(EditorMode::LevelSettings)
         Node {
             flex_grow: 1.,
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::End,
+            align_items: AlignItems::Start,
+            justify_content: JustifyContent::Start,
             padding: PADDING,
             column_gap: SPACING,
             width: percent(100),
@@ -193,8 +248,7 @@ fn level_settings() -> impl Scene {
         Children [
             @all_column_speed_settings()
             Node {
-                width: percent(25),
-                height: percent(100),
+                flex_grow: 1.
             }
         ]
     }
@@ -210,19 +264,36 @@ fn all_column_speed_settings() -> impl Scene {
             ]
             --
             @pane_body()
+            Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: SPACING,
+            }
             Children [
-                @column_speed_settings(0)
+                Node {
+                    flex_grow: 1.,
+                    flex_direction: FlexDirection::Column,
+                    row_gap: SPACING,
+                }
+                Children [
+                    @column_speed_settings(0)
+                    --
+                    @column_speed_settings(1)
+                    --
+                    @column_speed_settings(2)
+                ]
                 --
-                @column_speed_settings(1)
-                --
-                @column_speed_settings(2)
-                --
-                @column_speed_settings(3)
-                --
-                @column_speed_settings(4)
-                --
-                @column_speed_settings(5)
-                --
+                Node {
+                    flex_grow: 1.,
+                    flex_direction: FlexDirection::Column,
+                    row_gap: SPACING,
+                }
+                Children [
+                    @column_speed_settings(3)
+                    --
+                    @column_speed_settings(4)
+                    --
+                    @column_speed_settings(5)
+                ]
             ]
         ]
     }
@@ -271,7 +342,7 @@ fn column_speed_settings(column_id: usize) -> impl Scene {
 struct ColumnSpeedModifier(usize);
 
 fn setup_level_data(mut commands: Commands) {
-    commands.insert_resource(LevelData::new("Untitled".into()));
+    commands.insert_resource(LevelData::default());
 }
 
 fn spawn_level_settings(

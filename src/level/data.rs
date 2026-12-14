@@ -1,18 +1,9 @@
 use bevy::{
-    feathers::{
-        controls::{
-            FeathersButton, FeathersDialog, FeathersDialogBody, FeathersDialogClose,
-            FeathersDialogFooter, FeathersDialogHeader, FeathersTextInput,
-            FeathersTextInputContainer,
-        },
-        display::caption,
-    },
     platform::collections::{HashMap, HashSet},
     prelude::*,
     tasks::IoTaskPool,
-    text::EditableText,
-    ui_widgets::{Activate, RequestClose},
 };
+use rfd::FileDialog;
 
 use std::{
     fs,
@@ -25,14 +16,14 @@ use serde::{Deserialize, Serialize};
 use crate::{
     error::ErrorSender,
     level::{DEFAULT_COLUMN_SPEED, editor::EditingLevelState},
-    settings::LevelFolderPath,
 };
 
 pub struct LevelDataPlugin;
 
 impl Plugin for LevelDataPlugin {
     fn build(&self, app: &mut App) {
-        app.add_observer(save_level_data);
+        app.add_observer(open_level_data)
+            .add_observer(save_level_data);
     }
 }
 
@@ -47,6 +38,12 @@ pub enum LevelLoaderError {
 pub struct LevelData {
     pub name: String,
     pub columns: [ColumnData; 6],
+}
+
+impl Default for LevelData {
+    fn default() -> Self {
+        Self::new("Untitled".to_string())
+    }
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -74,13 +71,13 @@ impl LevelData {
         }
     }
 
-    pub fn load(path: &Path) -> Result<LevelData, LevelLoaderError> {
+    fn open(path: &Path) -> Result<LevelData, LevelLoaderError> {
         let level_file_contents = fs::read(path)?;
         let deserialized_level_data = serde_json::from_slice(&level_file_contents)?;
         Ok(deserialized_level_data)
     }
 
-    async fn save_inner(&self, path: &Path) -> Result<(), LevelLoaderError> {
+    fn save_inner(&self, path: &Path) -> Result<(), LevelLoaderError> {
         let serialized_level_data = serde_json::to_string_pretty(self)?;
         fs::write(path, serialized_level_data)?;
         Ok(())
@@ -89,7 +86,7 @@ impl LevelData {
     fn spawn_save_inner(self, path_buf: PathBuf, error_sender: ErrorSender) {
         IoTaskPool::get()
             .spawn(async move {
-                if let Err(error) = self.save_inner(&path_buf).await {
+                if let Err(error) = self.save_inner(&path_buf) {
                     let _ = error_sender.send(Box::new(error));
                 }
             })
@@ -98,28 +95,32 @@ impl LevelData {
 }
 
 #[derive(Event)]
-pub struct SaveLevelData;
+pub enum SaveLevelData {
+    Save,
+    SaveAs,
+}
 
 fn save_level_data(
-    _: On<SaveLevelData>,
-
-    mut commands: Commands,
+    event: On<SaveLevelData>,
 
     error_sender: Res<ErrorSender>,
 
     editing_level_state: Res<State<EditingLevelState>>,
-    level_folder_path: Res<LevelFolderPath>,
+    mut next_editing_level_state: ResMut<NextState<EditingLevelState>>,
+
     level_data: Res<LevelData>,
 ) {
-    let Some(path_buf) = editing_level_state
-        .as_deref()
-        .clone()
-        .map(|s| level_folder_path.to_path_buf().join(s))
-    else {
-        // Spawn a save-as dialog if there isn't any
-        commands.spawn_scene(save_as_dialog());
+    let path_buf = match (&*event, &***editing_level_state) {
+        (SaveLevelData::Save, Some(path)) => path.to_path_buf(),
+        _ => {
+            let Some(path_buf) = FileDialog::new().save_file() else {
+                return;
+            };
 
-        return;
+            next_editing_level_state.set(EditingLevelState(Some(path_buf.clone())));
+
+            path_buf
+        }
     };
 
     level_data
@@ -127,62 +128,32 @@ fn save_level_data(
         .spawn_save_inner(path_buf, error_sender.clone());
 }
 
-#[derive(Component, Clone, Default)]
-struct SaveAsTextInput;
+#[derive(Event)]
+pub struct OpenLevelData;
 
-fn save_as_dialog() -> impl Scene {
-    fn on_save_button_press(
-        _: On<Activate>,
-        mut commands: Commands,
+fn open_level_data(
+    _: On<OpenLevelData>,
 
-        mut next_editing_level_state: ResMut<NextState<EditingLevelState>>,
-        save_as_editable_text: Single<&EditableText, With<SaveAsTextInput>>,
-    ) {
-        next_editing_level_state.set(EditingLevelState(Some(
-            save_as_editable_text.value().to_string(),
-        )));
+    mut commands: Commands,
 
-        commands.trigger(SaveLevelData);
-    }
+    error_sender: Res<ErrorSender>,
 
-    bsn! {
-        @FeathersDialog {
-            @width: percent(50),
-            @contents: bsn_list! {
-                @FeathersDialogHeader
-                Children [
-                    @caption("Save as")
-                    --
-                    @FeathersDialogClose
-                ]
-                --
-                @FeathersDialogBody
-                Children [
-                    @FeathersTextInputContainer
-                    Node {
-                        flex_grow: 1.
-                    }
-                    Children [
-                        @FeathersTextInput
-                        SaveAsTextInput
-                    ]
-                ]
-                --
-                @FeathersDialogFooter
-                Children [
-                    @FeathersButton {
-                        @caption: bsn! { @caption("Save")}
-                    }
-                    Node {
-                        width: percent(100),
-                        height: percent(100),
-                    }
-                    on(on_save_button_press)
-                ]
-            }
+    mut next_editing_level_state: ResMut<NextState<EditingLevelState>>,
+) {
+    let Some(path_buf) = FileDialog::new().pick_file() else {
+        return;
+    };
+
+    let level_data = match LevelData::open(&path_buf) {
+        Ok(level_data) => level_data,
+        Err(error) => {
+            let _ = error_sender.send(Box::new(error));
+
+            return;
         }
-        on(|event: On<RequestClose>, mut commands: Commands| {
-            commands.entity(event.event_target()).despawn();
-        })
-    }
+    };
+
+    commands.insert_resource(level_data);
+
+    next_editing_level_state.set(EditingLevelState(Some(path_buf)));
 }

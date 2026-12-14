@@ -2,14 +2,13 @@ mod data;
 mod editor;
 mod selector;
 
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 use bevy::{prelude::*, time::Stopwatch};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     WINDOW_HEIGHT,
-    error::ErrorSender,
     level::{
         data::{LevelData, LevelDataPlugin},
         editor::LevelEditorPlugin,
@@ -51,10 +50,6 @@ impl Plugin for MyLevelPlugin {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, Debug, Default, SubStates)]
-#[source(AppState = AppState::InGame)]
-struct PlayingLevelState(Option<PathBuf>);
-
 /// this is for when u press while there isnt any notes in range
 #[derive(Message)]
 struct WrongPress;
@@ -87,27 +82,11 @@ enum NoteState {
 fn setup_level(
     mut commands: Commands,
 
-    error_channel: Res<ErrorSender>,
-
-    level_data_opt: Option<Res<LevelData>>,
-    playing_level_state: Res<State<PlayingLevelState>>,
+    level_data: Res<LevelData>,
 
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    let level_data = match (&level_data_opt, &playing_level_state.0) {
-        (None, None) => todo!(),
-        (None, Some(path_buf)) => &match LevelData::load(&path_buf) {
-            Ok(level_data) => level_data,
-            Err(error) => {
-                let _ = error_channel.send(Box::new(error));
-
-                return;
-            }
-        },
-        (Some(level_data), _) => &level_data,
-    };
-
     let hit_place_shape = meshes.add(
         ConvexPolygon::new([
             vec2(-350., 0.),

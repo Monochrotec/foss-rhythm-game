@@ -1,5 +1,4 @@
 use bevy::{
-    mesh::skinning::SkinnedMeshBoundsError::MeshAttributeError,
     prelude::*,
     ui_widgets::{Activate, Button},
 };
