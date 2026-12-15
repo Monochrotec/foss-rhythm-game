@@ -4,8 +4,7 @@ use bevy::{
 };
 
 use crate::{
-    error::ErrorSender,
-    settings::LevelFolderPath,
+    level::data::LevelEntry,
     states::{AppState, MainMenuState},
 };
 
@@ -17,28 +16,15 @@ impl Plugin for LevelSelectorPluging {
     }
 }
 
-fn setup_level_selector(
-    mut commands: Commands,
-    error_channel: Res<ErrorSender>,
-    level_folder_path: Res<LevelFolderPath>,
-) {
-    let level_folder_contents = match level_folder_path.list_contents() {
-        Ok(contents) => contents,
-        Err(error) => {
-            let _ = error_channel.send(Box::new(error));
-
-            Vec::new()
-        }
-    };
-
-    let mut level_selector_row_entities: Vec<Entity> = level_folder_contents
-        .into_iter()
-        .map(|entry| {
+fn setup_level_selector(mut commands: Commands, level_entry_query: Query<&LevelEntry>) {
+    let mut level_selector_row_entities: Vec<Entity> = level_entry_query
+        .iter()
+        .map(|level_entry| {
             commands
                 .spawn_scene(level_selector_row(
-                    entry,
-                    "unknown".into(),
-                    "unknown".into(),
+                    level_entry.metadata.music_name.clone(),
+                    level_entry.metadata.music_artist.clone(),
+                    level_entry.metadata.level_creator.clone(),
                 ))
                 .id()
         })
@@ -70,6 +56,8 @@ fn level_selector_container() -> impl Scene {
 }
 
 fn level_selector_row(title: String, level_creator: String, music_artist: String) -> impl Scene {
+    let text = format!("{title} // by {music_artist}");
+
     bsn! {
         Button
         Node {
@@ -80,7 +68,7 @@ fn level_selector_row(title: String, level_creator: String, music_artist: String
         BackgroundColor(Color::BLACK)
         BorderColor::all(Color::WHITE)
         Children [
-            Text(title)
+            Text(text)
             TextColor(Color::WHITE)
         ]
     }

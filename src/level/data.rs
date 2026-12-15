@@ -11,11 +11,12 @@ use std::{
     time::Duration,
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::Error};
 
 use crate::{
     error::ErrorSender,
     level::{DEFAULT_COLUMN_SPEED, editor::EditingLevelState},
+    settings::LevelFolderPath,
 };
 
 pub struct LevelDataPlugin;
@@ -23,7 +24,8 @@ pub struct LevelDataPlugin;
 impl Plugin for LevelDataPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(open_level_data)
-            .add_observer(save_level_data);
+            .add_observer(save_level_data)
+            .add_systems(Startup, get_level_entries);
     }
 }
 
@@ -34,15 +36,44 @@ pub enum LevelLoaderError {
     JsonError(#[from] serde_json::Error),
 }
 
+/// A component that represents a level in the level-data folder
+#[derive(Component)]
+pub struct LevelEntry {
+    pub path: PathBuf,
+    pub metadata: MetaData,
+}
+
 #[derive(Resource, Deserialize, Serialize, Clone)]
 pub struct LevelData {
-    pub name: String,
+    pub metadata: MetaData,
     pub columns: [ColumnData; 6],
 }
 
 impl Default for LevelData {
     fn default() -> Self {
-        Self::new("Untitled".to_string())
+        Self::new("Untitled", "Unknown", "Unknown")
+    }
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct MetaData {
+    pub music_name: String,
+    pub music_artist: String,
+    pub level_creator: String,
+}
+
+impl MetaData {
+    pub fn get(path: &Path) -> Result<Self, LevelLoaderError> {
+        let contents = fs::read(path)?;
+        let level_data_value: serde_json::Value = serde_json::from_slice(&contents)?;
+
+        let metadata_value = level_data_value
+            .pointer("/metadata")
+            .ok_or(serde_json::Error::missing_field("metadata"))?;
+
+        let metadata = serde_json::from_value(metadata_value.clone())?;
+
+        Ok(metadata)
     }
 }
 
@@ -64,9 +95,17 @@ impl Default for ColumnData {
 }
 
 impl LevelData {
-    pub fn new(name: String) -> LevelData {
+    pub fn new(
+        music_name: impl ToString,
+        music_artist: impl ToString,
+        level_creator: impl ToString,
+    ) -> LevelData {
         Self {
-            name,
+            metadata: MetaData {
+                music_name: music_name.to_string(),
+                music_artist: music_artist.to_string(),
+                level_creator: level_creator.to_string(),
+            },
             columns: Default::default(),
         }
     }
@@ -156,4 +195,34 @@ fn open_level_data(
     commands.insert_resource(level_data);
 
     next_editing_level_state.set(EditingLevelState(Some(path_buf)));
+}
+
+fn get_level_entries(
+    mut commands: Commands,
+    error_sender: Res<ErrorSender>,
+    level_folder_path: Res<LevelFolderPath>,
+) {
+    let level_entries = match level_folder_path.list_contents() {
+        Ok(level_entries) => level_entries,
+        Err(error) => {
+            let _ = error_sender.send(Box::new(error));
+
+            return;
+        }
+    };
+
+    level_entries.iter().for_each(|entry| {
+        let level_path_buf = level_folder_path.to_path_buf().join(entry);
+        commands.spawn(LevelEntry {
+            metadata: match MetaData::get(&level_path_buf) {
+                Ok(metadata) => metadata,
+                Err(error) => {
+                    let _ = error_sender.send(Box::new(error));
+
+                    return;
+                }
+            },
+            path: level_path_buf,
+        });
+    });
 }
