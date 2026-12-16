@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 use bevy::{
     prelude::*,
     ui_widgets::{Activate, Button},
@@ -55,8 +57,12 @@ fn level_selector_container() -> impl Scene {
     }
 }
 
-fn level_selector_row(title: String, level_creator: String, music_artist: String) -> impl Scene {
-    let text = format!("{title} // by {music_artist}");
+fn level_selector_row(
+    music_name: impl Display,
+    music_artist: impl Display,
+    level_creator: impl Display,
+) -> impl Scene {
+    let text = format!("{music_name} // Music by {music_artist} // Level by {level_creator}");
 
     bsn! {
         Button
@@ -80,7 +86,7 @@ fn new_level_button() -> impl Scene {
     }
 
     bsn! {
-        @level_selector_row("New level".into(), String::new(), String::new())
+        @level_selector_row("New level", "", "")
         on(open_editor)
     }
 }

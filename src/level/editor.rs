@@ -11,6 +11,7 @@ use bevy::{
         tokens,
     },
     prelude::*,
+    text::{EditableText, TextEdit, TextEditChange},
     ui::Selected,
     ui_widgets::{Activate, ValueChange},
 };
@@ -20,7 +21,7 @@ const SPACING: Val = Val::Px(4.);
 const BORDER: Val = Val::Px(1.);
 
 use crate::{
-    level::data::{LevelData, OpenLevelData, SaveLevelData},
+    level::data::{LevelData, MetaData, OpenLevelData, SaveLevelData},
     states::{AppState, MainMenuState},
 };
 
@@ -37,7 +38,8 @@ impl Plugin for LevelEditorPlugin {
             .add_systems(OnEnter(EditorMode::LevelSettings), spawn_level_settings)
             .add_systems(
                 Update,
-                sync_column_speed_modifier.run_if(in_state(EditorMode::LevelSettings)),
+                (sync_column_speed_modifier, sync_metadata_text_inputs)
+                    .run_if(in_state(EditorMode::LevelSettings)),
             );
     }
 }
@@ -241,15 +243,98 @@ fn level_settings() -> impl Scene {
             flex_grow: 1.,
             align_items: AlignItems::Start,
             justify_content: JustifyContent::Start,
+            flex_direction: FlexDirection::Column,
             padding: PADDING,
-            column_gap: SPACING,
+            row_gap: SPACING,
             width: percent(100),
         }
         Children [
+            @metadata_settings()
+            Node {
+                width: percent(100)
+            }
+            --
             @all_column_speed_settings()
             Node {
-                flex_grow: 1.
+                width: percent(100)
             }
+        ]
+    }
+}
+
+#[derive(Component, Clone, Default)]
+struct MusicNameTextInput;
+
+#[derive(Component, Clone, Default)]
+struct MusicArtistTextInput;
+
+#[derive(Component, Clone, Default)]
+struct LevelCreatorTextInput;
+
+fn metadata_settings() -> impl Scene {
+    bsn! {
+        @pane()
+        Children [
+            @pane_header()
+            Children [
+                @label ("Metadata")
+            ]
+            --
+            @pane_body()
+            Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: SPACING,
+            }
+            Children [
+                @metadata_text_input("Music name", bsn! { MusicNameTextInput })
+                --
+                @metadata_text_input("Music artist", bsn! { MusicArtistTextInput })
+                --
+                @metadata_text_input("Level creator", bsn! { LevelCreatorTextInput })
+            ]
+        ]
+    }
+}
+
+fn metadata_text_input(label: &'static str, for_what_data: impl Scene) -> impl Scene {
+    fn apply_text_edits(
+        _: On<TextEditChange>,
+        mut level_data: ResMut<LevelData>,
+        music_name_editable_text: Single<&EditableText, With<MusicNameTextInput>>,
+        music_artist_editable_text: Single<&EditableText, With<MusicArtistTextInput>>,
+        level_creator_editable_text: Single<&EditableText, With<LevelCreatorTextInput>>,
+    ) {
+        let new_metadata = MetaData {
+            music_name: music_name_editable_text.value().to_string(),
+            music_artist: music_artist_editable_text.value().to_string(),
+            level_creator: level_creator_editable_text.value().to_string(),
+        };
+
+        if level_data.metadata != new_metadata {
+            level_data.metadata = new_metadata;
+        }
+    }
+
+    bsn! {
+        Node {
+            flex_grow: 1.
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            column_gap: SPACING,
+        }
+        InheritableFont {
+            font: fonts::REGULAR
+            font_size: MEDIUM_FONT,
+        }
+        Children [
+            @caption(label)
+            --
+            @FeathersTextInputContainer
+            Children [
+                @FeathersTextInput
+                @for_what_data
+                on(apply_text_edits)
+            ]
         ]
     }
 }
@@ -363,14 +448,61 @@ fn sync_column_speed_modifier(
     level_data: Res<LevelData>,
     column_speed_modifier_query: Query<(Entity, &ColumnSpeedModifier)>,
 ) {
-    for (column_id, column_data) in level_data.columns.iter().enumerate() {
-        for (entity, column_speed_modifier) in column_speed_modifier_query {
-            if column_id == column_speed_modifier.0 {
-                commands
-                    .entity(entity)
-                    .insert_if_neq(NumberInputValue::F32(column_data.speed));
+    if level_data.is_changed() {
+        for (column_id, column_data) in level_data.columns.iter().enumerate() {
+            for (entity, column_speed_modifier) in column_speed_modifier_query {
+                if column_id == column_speed_modifier.0 {
+                    commands
+                        .entity(entity)
+                        .insert_if_neq(NumberInputValue::F32(column_data.speed));
+                }
             }
         }
+    }
+}
+
+fn sync_metadata_text_inputs(
+    level_data: Res<LevelData>,
+    mut music_name_editable_text: Single<
+        &mut EditableText,
+        (
+            With<MusicNameTextInput>,
+            Without<MusicArtistTextInput>,
+            Without<LevelCreatorTextInput>,
+        ),
+    >,
+    mut music_artist_editable_text: Single<
+        &mut EditableText,
+        (
+            Without<MusicNameTextInput>,
+            With<MusicArtistTextInput>,
+            Without<LevelCreatorTextInput>,
+        ),
+    >,
+    mut level_creator_editable_text: Single<
+        &mut EditableText,
+        (
+            Without<MusicNameTextInput>,
+            Without<MusicArtistTextInput>,
+            With<LevelCreatorTextInput>,
+        ),
+    >,
+) {
+    if level_data.is_changed() {
+        music_name_editable_text.queue_edit(TextEdit::SelectAll);
+        music_name_editable_text.queue_edit(TextEdit::Insert(
+            level_data.metadata.music_name.as_str().into(),
+        ));
+
+        music_artist_editable_text.queue_edit(TextEdit::SelectAll);
+        music_artist_editable_text.queue_edit(TextEdit::Insert(
+            level_data.metadata.music_artist.as_str().into(),
+        ));
+
+        level_creator_editable_text.queue_edit(TextEdit::SelectAll);
+        level_creator_editable_text.queue_edit(TextEdit::Insert(
+            level_data.metadata.level_creator.as_str().into(),
+        ));
     }
 }
 

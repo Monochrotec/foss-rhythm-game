@@ -4,7 +4,7 @@ mod settings;
 mod states;
 
 use bevy::{
-    feathers::{FeathersPlugins, dark_theme::create_dark_theme, palette, theme::UiTheme},
+    feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
     prelude::*,
     settings::SettingsPlugin,
 };
@@ -29,7 +29,7 @@ fn main() {
             MyLevelPlugin,
         ))
         .insert_resource(UiTheme(create_dark_theme()))
-        .insert_resource(ClearColor(palette::GRAY_0))
+        .insert_resource(ClearColor(Color::BLACK))
         .add_systems(Startup, (setup_camera, straight_to_level_selector))
         .run();
 }

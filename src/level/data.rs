@@ -55,7 +55,7 @@ impl Default for LevelData {
     }
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Clone, PartialEq, Eq)]
 pub struct MetaData {
     pub music_name: String,
     pub music_artist: String,
