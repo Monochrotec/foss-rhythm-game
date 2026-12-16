@@ -2,11 +2,9 @@ use std::path::PathBuf;
 
 use bevy::{
     feathers::{
-        constants::{fonts, size::MEDIUM_FONT},
         containers::*,
         controls::*,
         display::*,
-        font_styles::InheritableFont,
         theme::{ThemeBackgroundColor, ThemeBorderColor},
         tokens,
     },
@@ -296,7 +294,7 @@ fn metadata_settings() -> impl Scene {
     }
 }
 
-fn metadata_text_input(label: &'static str, for_what_data: impl Scene) -> impl Scene {
+fn metadata_text_input(text: &'static str, for_what_data: impl Scene) -> impl Scene {
     fn apply_text_edits(
         _: On<TextEditChange>,
         mut level_data: ResMut<LevelData>,
@@ -322,12 +320,8 @@ fn metadata_text_input(label: &'static str, for_what_data: impl Scene) -> impl S
             justify_content: JustifyContent::Center,
             column_gap: SPACING,
         }
-        InheritableFont {
-            font: fonts::REGULAR
-            font_size: MEDIUM_FONT,
-        }
         Children [
-            @caption(label)
+            @label(text)
             --
             @FeathersTextInputContainer
             Children [
@@ -349,15 +343,11 @@ fn all_column_speed_settings() -> impl Scene {
             ]
             --
             @pane_body()
-            Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: SPACING,
-            }
             Children [
                 Node {
                     flex_grow: 1.,
-                    flex_direction: FlexDirection::Column,
-                    row_gap: SPACING,
+                    flex_direction: FlexDirection::Row,
+                    column_gap: SPACING,
                 }
                 Children [
                     @column_speed_settings(0)
@@ -369,8 +359,8 @@ fn all_column_speed_settings() -> impl Scene {
                 --
                 Node {
                     flex_grow: 1.,
-                    flex_direction: FlexDirection::Column,
-                    row_gap: SPACING,
+                    flex_direction: FlexDirection::Row,
+                    column_gap: SPACING,
                 }
                 Children [
                     @column_speed_settings(3)
@@ -404,12 +394,8 @@ fn column_speed_settings(column_id: usize) -> impl Scene {
             column_gap: SPACING,
             width: percent(100),
         }
-        InheritableFont {
-            font: fonts::REGULAR
-            font_size: MEDIUM_FONT,
-        }
         Children [
-            @caption(column_id_string)
+            @label(column_id_string)
             --
             @FeathersNumberInput
             ColumnSpeedModifier(column_id)
@@ -462,6 +448,9 @@ fn sync_column_speed_modifier(
 }
 
 fn sync_metadata_text_inputs(
+    editing_level_state: Res<State<EditingLevelState>>,
+    editor_mode_state: Res<State<EditorMode>>,
+
     level_data: Res<LevelData>,
     mut music_name_editable_text: Single<
         &mut EditableText,
@@ -488,7 +477,7 @@ fn sync_metadata_text_inputs(
         ),
     >,
 ) {
-    if level_data.is_changed() {
+    if editing_level_state.is_changed() || editor_mode_state.is_changed() {
         music_name_editable_text.queue_edit(TextEdit::SelectAll);
         music_name_editable_text.queue_edit(TextEdit::Insert(
             level_data.metadata.music_name.as_str().into(),
